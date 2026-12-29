@@ -74,4 +74,4 @@ No se habilita auto-merge de dependencias: cada PR debe superar CI y ser revisad
 
 El formato de distribución (instalador Windows, paquete Linux, AppImage, etc.), el mecanismo de actualización y la firma de artefactos están **Por definir**. No se publican paquetes automáticamente.
 
-La licencia definitiva del producto está **Por definir**. El archivo de licencia heredado de la plantilla no debe interpretarse como una decisión final ni como autorización de distribución.
+La licencia definitiva del producto está **Por definir**. El repositorio no incluye actualmente un archivo LICENSE; no se debe distribuir el software hasta adoptar una licencia.
