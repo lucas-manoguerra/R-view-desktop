@@ -1,4 +1,4 @@
-use cpui::{App, Color, Style, Ui};
+use cpui::{App, Color, Ui};
 
 const DRAW_TOOLS_WIDTH: u32 = 40;
 const SIDEBAR_WIDTH: u32 = 280;
