@@ -13,17 +13,17 @@ const TIMEFRAMES: &[&str] = &[
     "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1D", "1W", "1M",
 ];
 const TIMEFRAME_OPTIONS: [(&str, &str); 11] = [
-    ("1m", "1 minute"),
-    ("3m", "3 minutes"),
-    ("5m", "5 minutes"),
-    ("15m", "15 minutes"),
-    ("30m", "30 minutes"),
-    ("1h", "1 hour"),
-    ("2h", "2 hours"),
-    ("4h", "4 hours"),
-    ("1D", "1 day"),
-    ("1W", "1 week"),
-    ("1M", "1 month"),
+    ("1m", "1m"),
+    ("3m", "3m"),
+    ("5m", "5m"),
+    ("15m", "15m"),
+    ("30m", "30m"),
+    ("1h", "1h"),
+    ("2h", "2h"),
+    ("4h", "4h"),
+    ("1D", "1D"),
+    ("1W", "1W"),
+    ("1M", "1M"),
 ];
 const CHART_TYPE_OPTIONS: [(&str, &str); 5] = [
     ("Candles", "Candles"),
@@ -110,10 +110,12 @@ impl RViewApp {
                 let app_menu = ui.button("R-view ⌄").ghost().response();
                 ui.dropdown_menu(&app_menu).children(|ui| {
                     ui.menu_label("Workspace");
-                    ui.menu_item("Home");
+                    ui.menu_label("Home");
+                    ui.menu_label("What's new · Por definir");
                     ui.menu_separator();
                     ui.menu_label("Settings · Por definir");
                     ui.menu_label("Fullscreen · Por definir");
+                    ui.menu_label("Theme · Por definir");
                     ui.menu_label("DrawTools · Por definir");
                     ui.menu_label("Language · Por definir");
                     ui.menu_label("Keyboard shortcuts · Por definir");
