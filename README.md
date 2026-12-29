@@ -18,11 +18,22 @@ La especificación funcional de la interfaz está en [docs/ui/interface-specific
 
 ## Estado del alcance
 
-### Prototipo inicial
-- Layout adaptable: Header, DrawTools (40 px), Chart flexible, Sidebar opcional y RightToolbar fija al borde derecho.
-- Watchlist lateral que reduce el espacio del Chart en lugar de superponerse.
-- Búsquedas y modales con navegación por teclado.
+### Shell de escritorio inicial
+- Ventana CPUI redimensionable.
+- Header superior con selector de timeframe funcional.
+- DrawTools reservando 40 px.
+- Chart flexible con placeholder.
+- RightToolbar fija al borde derecho.
+- Watchlist opcional insertada entre Chart y RightToolbar.
+- Watchlist que reduce el espacio del Chart, no lo superpone.
 - Datos simulados claramente identificados.
+
+### Siguientes etapas
+- Búsquedas de símbolos y símbolos recientes.
+- Timeframes favoritos y selector de tipo de gráfico.
+- Modal de indicadores.
+- Gestión funcional de múltiples watchlists.
+- Tema, menú de aplicación y atajos de teclado.
 
 ### Fuera de alcance por ahora
 - Motor de gráficos.
@@ -32,6 +43,23 @@ La especificación funcional de la interfaz está en [docs/ui/interface-specific
 - Persistencia definitiva, autenticación y sincronización.
 
 ## Desarrollo
+
+Requiere Rust 1.89 o posterior y la toolchain estable.
+
+```bash
+cargo run
+```
+
+Controles recomendados:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+cargo test --workspace --doc
+cargo doc --workspace --no-deps
+cargo deny check
+```
 
 La plantilla base aporta workflows de CI, análisis estático, seguridad de dependencias y documentación. Conservamos esos controles y adaptaremos sus comandos al producto a medida que se implemente.
 
