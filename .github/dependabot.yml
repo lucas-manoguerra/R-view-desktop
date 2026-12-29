@@ -8,6 +8,8 @@ updates:
       time: "08:00"
       timezone: America/Argentina/Buenos_Aires
     open-pull-requests-limit: 10
+    labels:
+      - dependencies
     groups:
       cargo-patch-and-minor:
         applies-to: version-updates
@@ -29,6 +31,8 @@ updates:
       time: "08:00"
       timezone: America/Argentina/Buenos_Aires
     open-pull-requests-limit: 10
+    labels:
+      - github_actions
     groups:
       actions-updates:
         applies-to: version-updates
