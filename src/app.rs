@@ -47,6 +47,9 @@ pub struct RViewApp {
     sidebar_open: bool,
     watchlists: Vec<Watchlist>,
     active_watchlist: usize,
+    show_create_watchlist: bool,
+    new_watchlist_name: String,
+    watchlist_name_error: bool,
     symbol_query: String,
     recent_symbols: Vec<String>,
     favorite_timeframes: Vec<String>,
@@ -71,6 +74,9 @@ impl Default for RViewApp {
                 ],
             }],
             active_watchlist: 0,
+            show_create_watchlist: false,
+            new_watchlist_name: String::new(),
+            watchlist_name_error: false,
             symbol_query: String::new(),
             recent_symbols: vec!["BTCUSDT".to_owned(), "ETHUSDT".to_owned()],
             favorite_timeframes: vec![
@@ -97,6 +103,39 @@ impl RViewApp {
     fn choose_symbol(&mut self, symbol: &str) {
         self.active_symbol = symbol.to_owned();
         self.remember_symbol(symbol);
+    }
+
+    fn create_watchlist(&mut self) -> bool {
+        let name = self.new_watchlist_name.trim();
+        if name.is_empty()
+            || self
+                .watchlists
+                .iter()
+                .any(|watchlist| watchlist.name.eq_ignore_ascii_case(name))
+        {
+            self.watchlist_name_error = true;
+            return false;
+        }
+
+        self.watchlists.push(Watchlist {
+            name: name.to_owned(),
+            symbols: Vec::new(),
+        });
+        self.active_watchlist = self.watchlists.len() - 1;
+        self.new_watchlist_name.clear();
+        self.watchlist_name_error = false;
+        self.show_create_watchlist = false;
+        true
+    }
+
+    fn delete_active_watchlist(&mut self) -> bool {
+        if self.watchlists.len() <= 1 {
+            return false;
+        }
+
+        self.watchlists.remove(self.active_watchlist);
+        self.active_watchlist = self.active_watchlist.min(self.watchlists.len() - 1);
+        true
     }
 
     fn header(&mut self, ui: &mut Ui<'_>) {
@@ -309,8 +348,46 @@ impl RViewApp {
                     .enumerate()
                     .map(|(index, watchlist)| (index, watchlist.name.clone()))
                     .collect();
-                ui.select(&mut self.active_watchlist, &watchlist_options)
-                    .w_fill();
+                ui.row().w_fill().gap(6).children(|ui| {
+                    ui.select(&mut self.active_watchlist, &watchlist_options)
+                        .w_fill();
+                    let watchlist_actions = ui.button("⋯").ghost().response();
+                    ui.dropdown_menu(&watchlist_actions).children(|ui| {
+                        if ui.menu_item("＋ New watchlist").clicked() {
+                            self.show_create_watchlist = true;
+                            self.new_watchlist_name.clear();
+                            self.watchlist_name_error = false;
+                        }
+                        ui.menu_separator();
+                        if self.watchlists.len() > 1 {
+                            if ui.menu_item("Delete current watchlist").clicked() {
+                                self.delete_active_watchlist();
+                            }
+                        } else {
+                            ui.menu_label("At least one list is required");
+                        }
+                    });
+                });
+                if self.show_create_watchlist {
+                    ui.column().w_fill().gap(6).children(|ui| {
+                        ui.text_input(&mut self.new_watchlist_name)
+                            .placeholder("Watchlist name")
+                            .autofocus();
+                        if self.watchlist_name_error {
+                            ui.text("Enter a unique, non-empty name.").text_sm().muted();
+                        }
+                        ui.row().w_fill().gap(6).children(|ui| {
+                            if ui.button("Create").primary().clicked() {
+                                self.create_watchlist();
+                            }
+                            if ui.button("Cancel").ghost().clicked() {
+                                self.show_create_watchlist = false;
+                                self.new_watchlist_name.clear();
+                                self.watchlist_name_error = false;
+                            }
+                        });
+                    });
+                }
                 ui.row().w_fill().gap(8).children(|ui| {
                     ui.text("Symbol");
                     ui.spacer();
@@ -404,5 +481,57 @@ mod tests {
         app.choose_symbol("ETHUSDT");
         assert_eq!(app.recent_symbols[0], "ETHUSDT");
         assert_eq!(app.recent_symbols[1], "NVDA");
+    }
+
+    #[test]
+    fn creating_a_watchlist_selects_the_new_list() {
+        let mut app = RViewApp {
+            new_watchlist_name: "  Crypto  ".to_owned(),
+            ..RViewApp::default()
+        };
+
+        assert!(app.create_watchlist());
+        assert_eq!(app.watchlists.len(), 2);
+        assert_eq!(app.active_watchlist, 1);
+        assert_eq!(app.watchlists[1].name, "Crypto");
+        assert!(app.watchlists[1].symbols.is_empty());
+        assert!(!app.show_create_watchlist);
+    }
+
+    #[test]
+    fn watchlist_names_must_be_nonempty_and_unique() {
+        let mut app = RViewApp {
+            new_watchlist_name: "   ".to_owned(),
+            ..RViewApp::default()
+        };
+
+        assert!(!app.create_watchlist());
+        assert_eq!(app.watchlists.len(), 1);
+
+        app.new_watchlist_name = "main WATCHLIST".to_owned();
+        assert!(!app.create_watchlist());
+        assert_eq!(app.watchlists.len(), 1);
+        assert!(app.watchlist_name_error);
+    }
+
+    #[test]
+    fn deleting_a_watchlist_keeps_a_valid_active_selection() {
+        let mut app = RViewApp {
+            new_watchlist_name: "Crypto".to_owned(),
+            ..RViewApp::default()
+        };
+        assert!(app.create_watchlist());
+        app.new_watchlist_name = "Stocks".to_owned();
+        assert!(app.create_watchlist());
+
+        assert!(app.delete_active_watchlist());
+        assert_eq!(app.watchlists.len(), 2);
+        assert_eq!(app.watchlists[app.active_watchlist].name, "Crypto");
+
+        assert!(app.delete_active_watchlist());
+        assert_eq!(app.watchlists.len(), 1);
+        assert_eq!(app.active_watchlist, 0);
+        assert!(!app.delete_active_watchlist());
+        assert_eq!(app.watchlists.len(), 1);
     }
 }

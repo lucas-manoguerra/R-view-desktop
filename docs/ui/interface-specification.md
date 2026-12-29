@@ -122,7 +122,11 @@ Usar un `Select` de CPUI para elegir entre velas, línea, área, Heikin Ashi e h
 La Watchlist se abre desde el único botón inicial de RightToolbar.
 
 - Usar un `Select` de CPUI para elegir una watchlist.
-- Las acciones para crear o borrar watchlists se ofrecerán en un menú contextual/desplegable asociado al selector.
+- Un `DropdownMenu` asociado al selector ofrece crear una watchlist nueva y eliminar la actual.
+- La creación se realiza con un campo de texto inline en el sidebar, no con un diálogo.
+- Los nombres deben ser no vacíos y únicos (sin distinguir mayúsculas/minúsculas).
+- La lista recién creada queda seleccionada y empieza vacía.
+- No se permite eliminar la última watchlist.
 - Junto al selector hay un botón que abre un modal de búsqueda de símbolos.
 - Este buscador reutiliza la interacción de búsqueda de símbolos, pero con contexto de acción distinto.
 - Al seleccionar un símbolo, se agrega a la watchlist activa.
@@ -207,6 +211,9 @@ La forma concreta de los tipos y la gestión del estado se decidirán durante la
 - [ ] Los modales se pueden abrir y cerrar.
 - [ ] La búsqueda general cambia el símbolo y cierra el modal.
 - [ ] La búsqueda de Watchlist agrega símbolos sin cerrar el modal.
+- [ ] Se pueden crear, seleccionar y eliminar watchlists.
+- [ ] Los nombres de watchlist no pueden estar vacíos ni duplicarse.
+- [ ] Siempre permanece al menos una watchlist.
 - [ ] El modal de indicadores permite agregar varios elementos sin cerrarse.
 - [ ] Las interacciones principales de búsqueda funcionan con teclado.
 - [ ] El prototipo usa datos simulados y no presenta esos datos como cotizaciones reales.
