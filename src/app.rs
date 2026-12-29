@@ -41,7 +41,7 @@ impl Default for RViewApp {
 }
 
 impl RViewApp {
-    fn header(&self, ui: &mut Ui<'_>) {
+    fn header(&mut self, ui: &mut Ui<'_>) {
         ui.row()
             .w_fill()
             .h(HEADER_HEIGHT)
@@ -52,8 +52,8 @@ impl RViewApp {
                 ui.text("R-view");
                 ui.text("⌄");
                 ui.separator();
-                ui.button(format!("⌕  {}", self.active_symbol));
-                ui.button("◷ Recent");
+                ui.text(format!("⌕  {}", self.active_symbol));
+                ui.text("◷ Recent");
                 ui.separator();
 
                 for timeframe in ["1m", "5m", "15m", "1h", "4h", "1D", "1W"] {
@@ -63,14 +63,13 @@ impl RViewApp {
                         timeframe.to_owned()
                     };
                     if ui.button(label).clicked() {
-                        // The first shell keeps the selected timeframe in local UI state.
-                        // Actual favorite management will be implemented with the timeframe feature.
+                        self.active_timeframe = timeframe.to_owned();
                     }
                 }
 
                 ui.spacer();
-                ui.button("Candles");
-                ui.button("Indicators");
+                ui.text("Candles");
+                ui.text("Indicators");
             });
     }
 
@@ -83,7 +82,7 @@ impl RViewApp {
             .border(1, Color::hex(0x30343b))
             .children(|ui| {
                 for glyph in ["＋", "／", "⌁", "T", "↗", "⌖"] {
-                    ui.button(glyph);
+                    ui.text(glyph);
                 }
             });
     }
@@ -109,7 +108,7 @@ impl RViewApp {
             });
     }
 
-    fn watchlist_sidebar(&self, ui: &mut Ui<'_>) {
+    fn watchlist_sidebar(&mut self, ui: &mut Ui<'_>) {
         ui.column()
             .w(SIDEBAR_WIDTH)
             .h_fill()
@@ -120,10 +119,12 @@ impl RViewApp {
                 ui.row().w_fill().gap(8).children(|ui| {
                     ui.heading("Watchlist");
                     ui.spacer();
-                    ui.button("＋");
-                    ui.button("×");
+                    ui.text("＋ Add symbol");
+                    if ui.button("×").clicked() {
+                        self.sidebar_open = false;
+                    }
                 });
-                ui.button(format!("▾  {}", self.watchlists[self.active_watchlist].name));
+                ui.text(format!("▾  {}", self.watchlists[self.active_watchlist].name));
                 ui.row().w_fill().gap(8).children(|ui| {
                     ui.text("Symbol");
                     ui.spacer();
