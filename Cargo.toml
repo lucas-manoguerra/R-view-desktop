@@ -2,9 +2,8 @@
 name = "r-view-desktop"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 description = "Cross-platform desktop trading terminal focused on financial chart analysis"
-license = "MIT"
 readme = "README.md"
 repository = "https://github.com/lucas-manoguerra/R-view-desktop"
 
@@ -13,6 +12,7 @@ name = "r_view_desktop"
 path = "src/lib.rs"
 
 [dependencies]
+cpui = "0.4.3"
 
 [dev-dependencies]
 proptest = "1"
