@@ -68,6 +68,42 @@ impl BinanceSpotProvider {
             .map_err(|error| MarketDataError::Payload(format!("invalid {field}: {error}")))
     }
 
+    async fn send_with_retry(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, MarketDataError> {
+        let mut retries = 0_u32;
+        loop {
+            let request = request.try_clone().ok_or_else(|| {
+                MarketDataError::Payload("market data GET request cannot be cloned".to_owned())
+            })?;
+            let response = request.send().await?;
+            let status = response.status();
+
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS && retries < 3 {
+                let retry_after = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.parse::<u64>().ok());
+                let delay = retry_after
+                    .map(Duration::from_secs)
+                    .unwrap_or_else(|| Duration::from_secs(2_u64.pow(retries)));
+                sleep(delay.min(Duration::from_secs(60))).await;
+                retries += 1;
+                continue;
+            }
+
+            if status.is_server_error() && retries < 2 {
+                sleep(Duration::from_secs(1_u64 << retries)).await;
+                retries += 1;
+                continue;
+            }
+
+            return Ok(response.error_for_status()?);
+        }
+    }
+
     fn parse_kline(raw: RawKline) -> Result<Candle, MarketDataError> {
         Ok(Candle {
             open_time_ms: raw.0,
@@ -114,12 +150,12 @@ impl BinanceSpotProvider {
         .map_err(|error| MarketDataError::Payload(error.to_string()))?;
 
         let tickers: Vec<Ticker24h> = self
-            .http
-            .get(format!("{REST_BASE}/api/v3/ticker/24hr"))
-            .query(&[("symbols", symbols)])
-            .send()
+            .send_with_retry(
+                self.http
+                    .get(format!("{REST_BASE}/api/v3/ticker/24hr"))
+                    .query(&[("symbols", symbols)]),
+            )
             .await?
-            .error_for_status()?
             .json()
             .await?;
 
@@ -246,11 +282,8 @@ impl MarketDataProvider for BinanceSpotProvider {
             .symbols
             .get_or_try_init(|| async {
                 let response: ExchangeInfo = self
-                    .http
-                    .get(format!("{REST_BASE}/api/v3/exchangeInfo"))
-                    .send()
+                    .send_with_retry(self.http.get(format!("{REST_BASE}/api/v3/exchangeInfo")))
                     .await?
-                    .error_for_status()?
                     .json()
                     .await?;
 
@@ -300,16 +333,12 @@ impl MarketDataProvider for BinanceSpotProvider {
     ) -> Result<Vec<Candle>, MarketDataError> {
         Self::validate_instrument(instrument)?;
         let raw: Vec<RawKline> = self
-            .http
-            .get(format!("{REST_BASE}/api/v3/klines"))
-            .query(&[
+            .send_with_retry(self.http.get(format!("{REST_BASE}/api/v3/klines")).query(&[
                 ("symbol", instrument.symbol.to_ascii_uppercase()),
                 ("interval", Self::interval(timeframe)),
                 ("limit", limit.clamp(1, 1000).to_string()),
-            ])
-            .send()
+            ]))
             .await?
-            .error_for_status()?
             .json()
             .await?;
 

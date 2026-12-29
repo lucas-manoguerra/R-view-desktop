@@ -46,7 +46,9 @@ El intervalo se traduce explícitamente: por ejemplo, `1D` de la UI se convierte
 - La UI recibe eventos a través de un canal y los aplica durante el ciclo de renderizado.
 - Cambiar símbolo, proveedor o timeframe reemplaza la suscripción anterior.
 - La búsqueda tiene debounce y el catálogo de Binance se cachea para no consultar `exchangeInfo` en cada tecla.
-- La conexión WebSocket debe responder Ping con Pong y reconectarse con backoff acotado.
+- REST respeta `Retry-After` ante HTTP 429 y reintenta errores transitorios 5xx; no insiste ante un bloqueo 418.
+- La conexión WebSocket responde Ping con Pong y se reconecta con backoff acotado.
+- La conexión combinada se limita a 1000 streams (por debajo del máximo documentado de 1024).
 - Errores de red se muestran como estado de conexión; nunca deben congelar la interfaz.
 
 ## Licencias y condiciones de uso
