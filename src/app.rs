@@ -1,4 +1,4 @@
-use cpui::{App, Color, Ui};
+use cpui::{App, Color, Key, Ui};
 
 const DRAW_TOOLS_WIDTH: u32 = 37;
 const SIDEBAR_WIDTH: u32 = 280;
@@ -51,6 +51,7 @@ pub struct RViewApp {
     new_watchlist_name: String,
     watchlist_name_error: bool,
     symbol_query: String,
+    selected_symbol_index: usize,
     recent_symbols: Vec<String>,
     favorite_timeframes: Vec<String>,
     add_search_to_watchlist: bool,
@@ -81,6 +82,7 @@ impl Default for RViewApp {
             new_watchlist_name: String::new(),
             watchlist_name_error: false,
             symbol_query: String::new(),
+            selected_symbol_index: 0,
             recent_symbols: vec!["BTCUSDT".to_owned(), "ETHUSDT".to_owned()],
             favorite_timeframes: vec![
                 "1m".to_owned(),
@@ -259,6 +261,9 @@ impl RViewApp {
                 "Search symbols"
             })
             .children(|ui| {
+                let move_up = ui.take_key(Key::Up);
+                let move_down = ui.take_key(Key::Down);
+                let accept = ui.take_key(Key::Enter);
                 ui.text_input(&mut self.symbol_query)
                     .placeholder("Search symbol or company")
                     .clearable()
@@ -270,10 +275,43 @@ impl RViewApp {
                     .copied()
                     .filter(|symbol| symbol.to_ascii_lowercase().contains(&query))
                     .collect();
+                if matches.is_empty() {
+                    self.selected_symbol_index = 0;
+                } else if move_down {
+                    self.selected_symbol_index = (self.selected_symbol_index + 1) % matches.len();
+                } else if move_up {
+                    self.selected_symbol_index = self
+                        .selected_symbol_index
+                        .checked_sub(1)
+                        .unwrap_or(matches.len() - 1);
+                } else {
+                    self.selected_symbol_index = self.selected_symbol_index.min(matches.len() - 1);
+                }
 
-                ui.text("DEMO SYMBOLS").text_sm().muted();
-                for symbol in matches {
-                    if ui.button(symbol).w_fill().ghost().clicked() {
+                if accept && let Some(symbol) = matches.get(self.selected_symbol_index).copied() {
+                    if self.add_search_to_watchlist {
+                        let watchlist = &mut self.watchlists[self.active_watchlist];
+                        if !watchlist.symbols.iter().any(|item| item == symbol) {
+                            watchlist.symbols.push(symbol.to_owned());
+                        }
+                    } else {
+                        self.choose_symbol(symbol);
+                        ui.close_dialog("symbol-search");
+                    }
+                }
+
+                ui.text("DEMO SYMBOLS · ↑ ↓ NAVIGATE · ENTER SELECT")
+                    .text_sm()
+                    .muted();
+                for (index, symbol) in matches.into_iter().enumerate() {
+                    let selected = index == self.selected_symbol_index;
+                    if ui
+                        .button(symbol)
+                        .w_fill()
+                        .when(selected, |button| button.primary())
+                        .when(!selected, |button| button.ghost())
+                        .clicked()
+                    {
                         if self.add_search_to_watchlist {
                             let watchlist = &mut self.watchlists[self.active_watchlist];
                             if !watchlist.symbols.iter().any(|item| item == symbol) {
