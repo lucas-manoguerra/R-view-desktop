@@ -1,13 +1,13 @@
 # Informes de auditoría
 
-Los scripts scripts/audit.sh y scripts/audit.ps1 ejecutan las verificaciones locales estándar y guardan un informe de texto en reports/. Los informes no deben contener secretos, tokens, credenciales ni datos personales.
+Los scripts `scripts/audit.sh` y `scripts/audit.ps1` ejecutan las verificaciones locales y guardan un informe de texto en `reports/`. Los informes no deben contener secretos, tokens, credenciales ni datos personales.
 
 ## Uso
 
-- Linux/macOS: bash scripts/audit.sh
-- Windows PowerShell: ./scripts/audit.ps1
+- Linux: `bash scripts/audit.sh`
+- Windows PowerShell: `./scripts/audit.ps1`
 
-Los scripts ejecutan formato, Clippy, tests, doctests y generación de documentación. Si cargo-deny no está instalado, la comprobación de política de dependencias se marca como SKIP; instala la herramienta y ejecuta cargo deny check para cubrirla.
+Los scripts ejecutan formato, Clippy, tests, doctests y generación de documentación. Si `cargo-deny` o `cargo-audit` no están instalados, sus controles se marcan como SKIP; instala las herramientas y ejecuta `cargo deny check` y `cargo audit` para cubrirlos.
 
 ## Interpretación
 
@@ -27,4 +27,4 @@ Registra fecha UTC, commit, alcance, sistema operativo, versiones de herramienta
 
 ## Revisión humana
 
-La auditoría automatizada complementa, pero no sustituye, revisión de diseño, threat modeling, revisión de dependencias, pruebas en plataformas soportadas y aprobación de mantenedores.
+La auditoría automatizada complementa, pero no sustituye, revisión de diseño, threat modeling, revisión de dependencias, pruebas en plataformas soportadas y aprobación del mantenedor.
