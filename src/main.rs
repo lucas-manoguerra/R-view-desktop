@@ -1,7 +1,7 @@
 mod app;
 
-use cpui::Options;
 use app::RViewApp;
+use cpui::Options;
 
 fn main() -> Result<(), cpui::Error> {
     let options = Options::new("R-view-desktop")
