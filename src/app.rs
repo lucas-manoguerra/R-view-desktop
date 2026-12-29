@@ -88,24 +88,22 @@ impl RViewApp {
     }
 
     fn chart_placeholder(&self, ui: &mut Ui<'_>) {
-        ui.column()
-            .fill()
-            .p(16)
-            .gap(8)
-            .children(|ui| {
-                ui.row().w_fill().gap(8).children(|ui| {
-                    ui.heading(&self.active_symbol);
-                    ui.text("·");
-                    ui.text("Demo workspace");
-                    ui.spacer();
-                    ui.text(&self.active_timeframe);
-                });
-                ui.column().fill().center().gap(8).children(|ui| {
-                    ui.heading("Chart area");
-                    ui.text("The chart engine will be integrated in a later stage.");
-                    ui.text("No market data is connected. Values shown in this prototype are placeholders.");
-                });
+        ui.column().fill().p(16).gap(8).children(|ui| {
+            ui.row().w_fill().gap(8).children(|ui| {
+                ui.heading(&self.active_symbol);
+                ui.text("·");
+                ui.text("Demo workspace");
+                ui.spacer();
+                ui.text(&self.active_timeframe);
             });
+            ui.column().fill().center().gap(8).children(|ui| {
+                ui.heading("Chart area");
+                ui.text("The chart engine will be integrated in a later stage.");
+                ui.text(
+                    "No market data is connected. Values shown in this prototype are placeholders.",
+                );
+            });
+        });
     }
 
     fn watchlist_sidebar(&mut self, ui: &mut Ui<'_>) {
@@ -124,7 +122,10 @@ impl RViewApp {
                         self.sidebar_open = false;
                     }
                 });
-                ui.text(format!("▾  {}", self.watchlists[self.active_watchlist].name));
+                ui.text(format!(
+                    "▾  {}",
+                    self.watchlists[self.active_watchlist].name
+                ));
                 ui.row().w_fill().gap(8).children(|ui| {
                     ui.text("Symbol");
                     ui.spacer();
@@ -152,7 +153,10 @@ impl RViewApp {
             .gap(8)
             .border(1, Color::hex(0x30343b))
             .children(|ui| {
-                if ui.button(if self.sidebar_open { "▣" } else { "☷" }).clicked() {
+                if ui
+                    .button(if self.sidebar_open { "▣" } else { "☷" })
+                    .clicked()
+                {
                     self.sidebar_open = !self.sidebar_open;
                 }
                 ui.text("Watchlist");
