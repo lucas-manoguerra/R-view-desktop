@@ -1,74 +1,48 @@
-# Definición inicial del proyecto
-
-Completa lo conocido. Usa «Por definir» cuando falte una decisión; no inventes respuestas.
+# Definición inicial — R-view-desktop
 
 ## Identidad
-- Nombre:
-- Descripción breve:
-- Problema y usuarios:
-- Repositorio y licencia:
+- Nombre: R-view-desktop
+- Descripción: terminal de trading enfocada en el análisis de gráficos financieros.
+- Tipo: aplicación de escritorio.
+- Repositorio: https://github.com/lucas-manoguerra/R-view-desktop
+- Licencia: Por definir (la plantilla propone MIT; confirmar antes de distribuir).
 
-## Tipo de producto
-- [ ] Biblioteca
-- [ ] CLI
-- [ ] Servicio/API
-- [ ] Escritorio
-- [ ] WASM
-- [ ] Workspace
-- [ ] Otro:
+## Plataformas y calidad
+- Targets iniciales: Windows y Linux (Ubuntu).
+- Rendimiento: bajo consumo de memoria y baja latencia como objetivos; presupuestos medibles Por definir.
+- Seguridad: nivel acorde al producto; modelo de amenazas y almacenamiento sensible Por definir.
+- Actualizaciones: comprobar e instalar actualizaciones disponibles; mecanismo, firma y política Por definir.
+- Privacidad, telemetría y distribución: Por definir.
 
-## Requisitos funcionales
-| ID | Capacidad | Prioridad | Criterio verificable |
-|---|---|---|---|
-| F-001 | | | |
+## UI y MVP
+La especificación detallada está en [docs/ui/interface-specification.md](docs/ui/interface-specification.md).
 
-## Requisitos no funcionales
-- Targets y plataformas:
-- Rendimiento, memoria y latencia:
-- Seguridad y privacidad:
-- Disponibilidad y escalabilidad:
-- Compatibilidad/MSRV:
+Resumen del layout: Header arriba. Debajo, DrawTools de 40 px, Chart flexible, Sidebar opcional y RightToolbar anclada al borde derecho. El Sidebar se inserta entre Chart y RightToolbar y reduce el ancho del Chart; nunca lo cubre. El primer panel es Watchlist.
 
-## Dominio y arquitectura
-- Conceptos e invariantes:
-- Módulos/crates y responsabilidades:
-- Integraciones externas:
-- Persistencia y migraciones:
-- ¿Workspace? ¿Qué necesidad lo justifica?
+El prototipo utiliza datos simulados. El motor de gráficos se desarrollará después de validar la UI.
 
-## Contratos
-- API pública:
-- Entradas y salidas:
-- Errores:
-- Compatibilidad:
+## Stack técnico
+- Lenguaje: Rust.
+- Framework UI solicitado: cpui, cpui-render y cpui-icons.
+- Versiones, APIs y compatibilidad de crates: Por verificar antes de incorporarlos.
+- Arquitectura inicial: un crate, con módulos cohesionados. Crear un workspace solo si aparece una necesidad concreta.
 
-## Calidad
-- Flujos críticos:
-- Unit, integration, property, fuzz y E2E requeridos:
-- Criterios de rendimiento:
-- Documentación requerida:
+## Integraciones
+- Proveedores de símbolos/datos: Por definir.
+- Motor de gráficos: Por definir.
+- Persistencia: Por definir.
 
-## Distribución y operación
-- Artefactos y targets:
-- Instalación y actualización:
-- Configuración y secretos:
-- Observabilidad y soporte:
-- Política de releases:
+## Alcance inicial
+- Layout y navegación de la aplicación.
+- Header y modales.
+- Watchlist y RightToolbar.
+- Navegación por teclado.
+- Temas claro/oscuro.
+- No incluye por ahora datos de mercado, trading, ni motor de gráficos.
 
-## Dependencias
-| Crate/servicio | Necesidad | Alternativas | Licencia/riesgo | Decisión |
-|---|---|---|---|---|
-
-## Agentes y automatización
-- Tareas delegables:
-- Acciones que requieren aprobación:
-- Validaciones obligatorias:
-- Evidencias exigidas:
-
-## Alcance y aceptación
-- MVP:
-- Fuera de alcance:
-- Criterios de aceptación:
-- Riesgos y decisiones pendientes:
-
-**Instrucción:** analiza contradicciones y vacíos críticos, propone una arquitectura proporcional y espera confirmación antes de decisiones irreversibles. Registra decisiones duraderas como ADR.
+## Decisiones pendientes
+- Framework de ventana y backend exactos.
+- Proveedores y licencias de datos.
+- Persistencia, privacidad y telemetría.
+- Actualizaciones y distribución.
+- Licencia final, requisitos mínimos de SO y métricas de rendimiento.
