@@ -1,18 +1,25 @@
-# Principios de arquitectura
+# Arquitectura inicial
 
-La arquitectura responde a requisitos demostrables. No adoptes DDD, hexagonal, microservicios o Clean Architecture por moda.
+## Estado
 
-## Modularidad
-- Cada módulo/crate tiene una responsabilidad cohesiva y límites explícitos.
-- Evita ciclos, dependencias bidireccionales y módulos dios.
-- Mantén infraestructura fuera del dominio cuando exista un dominio real.
-- Crea crates separados solo por razones de compilación, distribución, reutilización, aislamiento o propiedad.
+La aplicación se mantiene inicialmente en un único paquete Rust. No se crea un workspace hasta que exista una frontera real de compilación, distribución, reutilización o aislamiento.
 
-## Encapsulamiento
-- Privado por defecto; cada elemento público amplía el contrato.
-- Modela estados válidos con tipos, enums y constructores.
-- Documenta precondiciones, errores, efectos, concurrencia y seguridad.
-- Distingue errores recuperables de fallos de programación.
+## Dirección de dependencias prevista
 
-## Decisiones
-Registra decisiones duraderas como ADR con contexto, alternativas, decisión, consecuencias y estado. Revisa cuando cambien requisitos o restricciones.
+- La composición de la aplicación conecta estado, UI y servicios.
+- Los componentes de UI presentan estado y emiten acciones; no deben contener lógica financiera.
+- Las features encapsulan comportamiento de producto (símbolos, watchlists, timeframes, indicadores y chart).
+- Los servicios definen puertos para capacidades externas; los adaptadores concretos se añaden cuando se elija un proveedor.
+- La plataforma encapsula diferencias específicas de Windows/Linux cuando sean necesarias.
+
+## Restricciones
+
+- El motor de gráficos y los proveedores de datos aún no existen.
+- No se debe inventar una capa de dominio financiera antes de tener invariantes y requisitos.
+- No se debe añadir persistencia ni sincronización hasta decidir modelo y privacidad.
+- La UI inicial usa datos demo; deben distinguirse de datos de mercado reales.
+- Mantén los módulos privados hasta que haya una API pública justificada.
+
+## Validación
+
+Usa `cargo tree`, tests de integración y revisión de módulos para verificar límites. Registra decisiones duraderas como ADR.
