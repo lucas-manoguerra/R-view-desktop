@@ -15,7 +15,8 @@ La prioridad inicial es construir una interfaz funcional y adaptable con datos s
 - El gráfico ocupa todo el espacio flexible restante.
 - Los paneles laterales consumen espacio del gráfico, no se superponen sobre él.
 - La barra de herramientas derecha permanece anclada al borde derecho.
-- Los modales de búsqueda deben soportar teclado además de ratón.
+- Elegir el componente CPUI según la interacción: `Select` para opciones acotadas, `DropdownMenu` para acciones y `Dialog` solo para flujos complejos que necesitan una ventana independiente.
+- Los buscadores deben soportar teclado además de ratón.
 - Los estados vacíos y los datos simulados deben distinguirse claramente de datos reales.
 - No asumir proveedores, persistencia, sincronización ni políticas de privacidad todavía no definidas.
 
@@ -64,7 +65,7 @@ El header contiene, de izquierda a derecha:
 
 ### 4.1 Menú de aplicación
 
-Un botón con avatar/icono que abre un menú con:
+Un botón con avatar/icono que abre un `DropdownMenu` de CPUI con:
 
 - Inicio
 - Novedades
@@ -88,23 +89,23 @@ Las acciones cuyo comportamiento no esté especificado todavía se pueden repres
 
 ### 4.3 Símbolos recientes
 
-- Abre un modal separado del buscador general.
+- Abre un `DropdownMenu` separado del buscador general.
 - Lista símbolos por fecha, más recientes primero.
-- Incluye búsqueda y navegación por teclado.
+- La navegación por teclado usa el comportamiento nativo del menú.
 - Al seleccionar, cambia el símbolo activo del gráfico.
 
 ### 4.4 Timeframes
 
+- Usar el componente `Select` de CPUI para listar todos los timeframes disponibles.
 - La barra de favoritos se ordena de menor a mayor duración.
-- El timeframe activo se resalta sutilmente incluso si no está marcado como favorito.
-- Un desplegable muestra todos los timeframes disponibles.
+- El timeframe activo permanece visible y se distingue sutilmente aunque no sea favorito.
 - Seleccionar un timeframe no implica añadirlo a favoritos.
-- Cada timeframe puede marcarse o desmarcarse como favorito mediante una estrella.
+- Una estrella junto al `Select` marca o desmarca el timeframe actualmente seleccionado.
 - El catálogo exacto de timeframes queda **Por definir**.
 
 ### 4.5 Tipo de gráfico
 
-Selector de tipo de gráfico. Opciones iniciales previstas: velas, línea, área, Heikin Ashi e histograma, entre otras. La implementación real se posterga hasta integrar el motor de gráficos.
+Usar un `Select` de CPUI para elegir entre velas, línea, área, Heikin Ashi e histograma. La representación real se posterga hasta integrar el motor de gráficos.
 
 ### 4.6 Indicadores
 
@@ -120,8 +121,8 @@ Selector de tipo de gráfico. Opciones iniciales previstas: velas, línea, área
 
 La Watchlist se abre desde el único botón inicial de RightToolbar.
 
-- Selector desplegable para elegir una watchlist.
-- Desde el selector se puede crear una watchlist y borrar una watchlist o la actual.
+- Usar un `Select` de CPUI para elegir una watchlist.
+- Las acciones para crear o borrar watchlists se ofrecerán en un menú contextual/desplegable asociado al selector.
 - Junto al selector hay un botón que abre un modal de búsqueda de símbolos.
 - Este buscador reutiliza la interacción de búsqueda de símbolos, pero con contexto de acción distinto.
 - Al seleccionar un símbolo, se agrega a la watchlist activa.
@@ -129,9 +130,9 @@ La Watchlist se abre desde el único botón inicial de RightToolbar.
 - La watchlist activa y sus elementos se representan inicialmente con datos simulados.
 - Persistencia y reglas para duplicados: **Por definir**.
 
-## 6. Comportamiento de modales y teclado
+## 6. Comportamiento de diálogos, menús y teclado
 
-Los buscadores deben ofrecer un comportamiento consistente:
+Los diálogos se reservan para buscadores y flujos complejos. Los menús y selectores usan los componentes nativos de CPUI. Los buscadores deben ofrecer un comportamiento consistente:
 
 - Campo de búsqueda enfocable al abrir, cuando corresponda.
 - Flecha arriba/abajo para cambiar el resultado activo.

@@ -12,7 +12,26 @@ const SYMBOLS: &[&str] = &[
 const TIMEFRAMES: &[&str] = &[
     "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1D", "1W", "1M",
 ];
-const CHART_TYPES: &[&str] = &["Candles", "Line", "Area", "Heikin Ashi", "Histogram"];
+const TIMEFRAME_OPTIONS: [(&str, &str); 11] = [
+    ("1m", "1 minute"),
+    ("3m", "3 minutes"),
+    ("5m", "5 minutes"),
+    ("15m", "15 minutes"),
+    ("30m", "30 minutes"),
+    ("1h", "1 hour"),
+    ("2h", "2 hours"),
+    ("4h", "4 hours"),
+    ("1D", "1 day"),
+    ("1W", "1 week"),
+    ("1M", "1 month"),
+];
+const CHART_TYPE_OPTIONS: [(&str, &str); 5] = [
+    ("Candles", "Candles"),
+    ("Line", "Line"),
+    ("Area", "Area"),
+    ("Heikin Ashi", "Heikin Ashi"),
+    ("Histogram", "Histogram"),
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Watchlist {
@@ -23,8 +42,8 @@ struct Watchlist {
 #[derive(Debug)]
 pub struct RViewApp {
     active_symbol: String,
-    active_timeframe: String,
-    active_chart_type: String,
+    active_timeframe: &'static str,
+    active_chart_type: &'static str,
     sidebar_open: bool,
     watchlists: Vec<Watchlist>,
     active_watchlist: usize,
@@ -39,8 +58,8 @@ impl Default for RViewApp {
     fn default() -> Self {
         Self {
             active_symbol: "BTCUSDT".to_owned(),
-            active_timeframe: "1D".to_owned(),
-            active_chart_type: "Candles".to_owned(),
+            active_timeframe: "1D",
+            active_chart_type: "Candles",
             sidebar_open: false,
             watchlists: vec![Watchlist {
                 name: "Main watchlist".to_owned(),
@@ -88,9 +107,17 @@ impl RViewApp {
             .gap(8)
             .border(1, Color::hex(0x30343b))
             .children(|ui| {
-                if ui.button("R-view ⌄").ghost().clicked() {
-                    ui.open_dialog("app-menu");
-                }
+                let app_menu = ui.button("R-view ⌄").ghost().response();
+                ui.dropdown_menu(&app_menu).children(|ui| {
+                    ui.menu_label("Workspace");
+                    ui.menu_item("Home");
+                    ui.menu_separator();
+                    ui.menu_label("Settings · Por definir");
+                    ui.menu_label("Fullscreen · Por definir");
+                    ui.menu_label("DrawTools · Por definir");
+                    ui.menu_label("Language · Por definir");
+                    ui.menu_label("Keyboard shortcuts · Por definir");
+                });
                 ui.separator();
                 if ui
                     .button(format!("⌕  {}", self.active_symbol))
@@ -101,67 +128,66 @@ impl RViewApp {
                     self.add_search_to_watchlist = false;
                     ui.open_dialog("symbol-search");
                 }
-                if ui.button("◷ Recent").ghost().clicked() {
-                    ui.open_dialog("recent-symbols");
-                }
+                let recent_menu = ui.button("◷ Recent").ghost().response();
+                ui.dropdown_menu(&recent_menu).children(|ui| {
+                    if self.recent_symbols.is_empty() {
+                        ui.menu_label("No recent symbols");
+                    }
+                    for symbol in self.recent_symbols.clone() {
+                        if ui.menu_item(&symbol).clicked() {
+                            self.choose_symbol(&symbol);
+                        }
+                    }
+                });
                 ui.separator();
 
                 for timeframe in TIMEFRAMES {
-                    let selected = *timeframe == self.active_timeframe;
-                    let favorite = self
+                    if self
                         .favorite_timeframes
                         .iter()
-                        .any(|item| item == timeframe);
-                    if favorite || selected {
-                        let label = if selected {
-                            format!("[{timeframe}]")
-                        } else {
-                            (*timeframe).to_owned()
-                        };
-                        if ui.button(label).small().clicked() {
-                            self.active_timeframe = (*timeframe).to_owned();
-                        }
+                        .any(|item| item == timeframe)
+                        && *timeframe != self.active_timeframe
+                        && ui.button(*timeframe).small().ghost().clicked()
+                    {
+                        self.active_timeframe = *timeframe;
                     }
                 }
-                if ui.button("⋯").ghost().tooltip("All timeframes").clicked() {
-                    ui.open_dialog("timeframes");
+                ui.select(&mut self.active_timeframe, &TIMEFRAME_OPTIONS)
+                    .small();
+                let current_is_favorite = self
+                    .favorite_timeframes
+                    .iter()
+                    .any(|item| item == self.active_timeframe);
+                if ui
+                    .button(if current_is_favorite { "★" } else { "☆" })
+                    .small()
+                    .ghost()
+                    .tooltip("Toggle current timeframe favorite")
+                    .clicked()
+                {
+                    if current_is_favorite {
+                        self.favorite_timeframes
+                            .retain(|item| item != self.active_timeframe);
+                    } else {
+                        self.favorite_timeframes
+                            .push(self.active_timeframe.to_owned());
+                        self.favorite_timeframes.sort_by_key(|item| {
+                            TIMEFRAMES
+                                .iter()
+                                .position(|candidate| candidate == item)
+                                .unwrap_or(usize::MAX)
+                        });
+                    }
                 }
                 ui.spacer();
-                if ui.button(&self.active_chart_type).outline().clicked() {
-                    let index = CHART_TYPES
-                        .iter()
-                        .position(|kind| *kind == self.active_chart_type)
-                        .unwrap_or(0);
-                    self.active_chart_type =
-                        CHART_TYPES[(index + 1) % CHART_TYPES.len()].to_owned();
-                }
+                ui.select(&mut self.active_chart_type, &CHART_TYPE_OPTIONS)
+                    .small();
                 if ui
                     .button(format!("Indicators ({})", self.indicator_count))
                     .ghost()
                     .clicked()
                 {
                     ui.open_dialog("indicators");
-                }
-            });
-    }
-
-    fn app_menu_dialog(&mut self, ui: &mut Ui<'_>) {
-        ui.dialog("app-menu")
-            .title("R-view-desktop")
-            .children(|ui| {
-                for item in [
-                    "Home",
-                    "What's new",
-                    "Settings",
-                    "Fullscreen",
-                    "Show / hide DrawTools",
-                    "Language",
-                    "Keyboard shortcuts",
-                ] {
-                    ui.button(item).w_fill().ghost();
-                }
-                if ui.button("Close").outline().clicked() {
-                    ui.close_dialog("app-menu");
                 }
             });
     }
@@ -206,65 +232,6 @@ impl RViewApp {
             });
     }
 
-    fn recent_symbols_dialog(&mut self, ui: &mut Ui<'_>) {
-        ui.dialog("recent-symbols")
-            .title("Recent symbols")
-            .children(|ui| {
-                if self.recent_symbols.is_empty() {
-                    ui.text("No recent symbols yet.").muted();
-                }
-                for symbol in self.recent_symbols.clone() {
-                    if ui.button(&symbol).w_fill().ghost().clicked() {
-                        self.choose_symbol(&symbol);
-                        ui.close_dialog("recent-symbols");
-                    }
-                }
-                if ui.button("Close").outline().clicked() {
-                    ui.close_dialog("recent-symbols");
-                }
-            });
-    }
-
-    fn timeframe_dialog(&mut self, ui: &mut Ui<'_>) {
-        ui.dialog("timeframes").title("Timeframes").children(|ui| {
-            for timeframe in TIMEFRAMES {
-                ui.row().w_fill().gap(8).children(|ui| {
-                    if ui.button(*timeframe).ghost().clicked() {
-                        self.active_timeframe = (*timeframe).to_owned();
-                        ui.close_dialog("timeframes");
-                    }
-                    let favorite = self
-                        .favorite_timeframes
-                        .iter()
-                        .any(|item| item == timeframe);
-                    if ui
-                        .button(if favorite { "★" } else { "☆" })
-                        .ghost()
-                        .clicked()
-                    {
-                        if favorite {
-                            self.favorite_timeframes.retain(|item| item != timeframe);
-                        } else {
-                            self.favorite_timeframes.push((*timeframe).to_owned());
-                            self.favorite_timeframes.sort_by_key(|item| {
-                                TIMEFRAMES
-                                    .iter()
-                                    .position(|candidate| candidate == item)
-                                    .unwrap_or(usize::MAX)
-                            });
-                        }
-                    }
-                    if *timeframe == self.active_timeframe {
-                        ui.text("Current").text_sm().muted();
-                    }
-                });
-            }
-            if ui.button("Done").primary().clicked() {
-                ui.close_dialog("timeframes");
-            }
-        });
-    }
-
     fn indicators_dialog(&mut self, ui: &mut Ui<'_>) {
         ui.dialog("indicators").title("Indicators").children(|ui| {
             ui.text("Search and add demo indicators. The dialog stays open so you can add more than one.");
@@ -301,8 +268,8 @@ impl RViewApp {
                 ui.text("·");
                 ui.text("Demo workspace");
                 ui.spacer();
-                ui.text(&self.active_timeframe);
-                ui.text(&self.active_chart_type);
+                ui.text(self.active_timeframe);
+                ui.text(self.active_chart_type);
             });
             ui.column().fill().center().gap(8).children(|ui| {
                 ui.heading("Chart area");
@@ -334,10 +301,14 @@ impl RViewApp {
                         self.sidebar_open = false;
                     }
                 });
-                ui.text(format!(
-                    "▾  {}",
-                    self.watchlists[self.active_watchlist].name
-                ));
+                let watchlist_options: Vec<(usize, String)> = self
+                    .watchlists
+                    .iter()
+                    .enumerate()
+                    .map(|(index, watchlist)| (index, watchlist.name.clone()))
+                    .collect();
+                ui.select(&mut self.active_watchlist, &watchlist_options)
+                    .w_fill();
                 ui.row().w_fill().gap(8).children(|ui| {
                     ui.text("Symbol");
                     ui.spacer();
@@ -390,10 +361,7 @@ impl App for RViewApp {
             });
         });
 
-        self.app_menu_dialog(ui);
         self.symbol_search_dialog(ui);
-        self.recent_symbols_dialog(ui);
-        self.timeframe_dialog(ui);
         self.indicators_dialog(ui);
     }
 }
