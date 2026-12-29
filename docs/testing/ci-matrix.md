@@ -1,12 +1,13 @@
 # Matriz de CI
 
-La matriz inicial prueba el proyecto en Linux, Windows y macOS usando Rust stable. La comprobación MSRV usa la versión declarada en `package.rust-version`.
+La matriz de producto inicial cubre los dos sistemas operativos objetivo: Ubuntu/Linux y Windows. macOS no se declara plataforma soportada en esta etapa.
 
-Adapta la matriz al soporte real:
-- No declares un target soportado si no puedes probarlo o mantenerlo.
-- Añade targets cruzados cuando el producto los distribuya (por ejemplo WASM).
-- Separa pruebas que requieren servicios externos o secretos.
-- Mantén permisos mínimos en workflows.
-- Evita duplicar validaciones costosas en cada sistema operativo si una única ejecución es suficiente.
+En cada PR:
+- Ubuntu y Windows ejecutan Clippy y tests.
+- Ubuntu ejecuta rustfmt y los tests auxiliares Python.
+- Una tarea separada comprueba MSRV Rust 1.89.
+- La auditoría de dependencias ejecuta RustSec y cargo-deny.
 
-La matriz de plantilla no implica que todos los proyectos deban soportar los tres sistemas.
+Los PRs de Dependabot usan el evento `pull_request` y reciben la misma matriz. Los workflows solo requieren permisos de lectura y no dependen de secretos. No uses `pull_request_target` para compilar código de un PR.
+
+Añade targets o empaquetado solo cuando se haya definido el formato de distribución y exista un runner adecuado para validar los artefactos.
