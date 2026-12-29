@@ -1,9 +1,9 @@
 use cpui::{App, Color, Ui};
 
-const DRAW_TOOLS_WIDTH: u32 = 40;
+const DRAW_TOOLS_WIDTH: u32 = 37;
 const SIDEBAR_WIDTH: u32 = 280;
-const RIGHT_TOOLBAR_WIDTH: u32 = 48;
-const HEADER_HEIGHT: u32 = 56;
+const RIGHT_TOOLBAR_WIDTH: u32 = 37;
+const HEADER_HEIGHT: u32 = 37;
 
 const SYMBOLS: &[&str] = &[
     "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT", "EURUSD", "GBPUSD", "USDJPY",
@@ -54,6 +54,9 @@ pub struct RViewApp {
     recent_symbols: Vec<String>,
     favorite_timeframes: Vec<String>,
     add_search_to_watchlist: bool,
+    indicator_query: String,
+    indicator_filter: &'static str,
+    favorite_indicators: Vec<String>,
     indicator_count: usize,
 }
 
@@ -88,6 +91,9 @@ impl Default for RViewApp {
                 "1D".to_owned(),
             ],
             add_search_to_watchlist: false,
+            indicator_query: String::new(),
+            indicator_filter: "All",
+            favorite_indicators: Vec::new(),
             indicator_count: 0,
         }
     }
@@ -136,6 +142,18 @@ impl RViewApp {
         self.watchlists.remove(self.active_watchlist);
         self.active_watchlist = self.active_watchlist.min(self.watchlists.len() - 1);
         true
+    }
+
+    fn toggle_indicator_favorite(&mut self, indicator: &str) {
+        if self
+            .favorite_indicators
+            .iter()
+            .any(|item| item == indicator)
+        {
+            self.favorite_indicators.retain(|item| item != indicator);
+        } else {
+            self.favorite_indicators.push(indicator.to_owned());
+        }
     }
 
     fn header(&mut self, ui: &mut Ui<'_>) {
@@ -274,12 +292,54 @@ impl RViewApp {
     }
 
     fn indicators_dialog(&mut self, ui: &mut Ui<'_>) {
+        const INDICATORS: &[&str] = &[
+            "Moving Average",
+            "RSI",
+            "MACD",
+            "Bollinger Bands",
+            "Volume",
+            "VWAP",
+        ];
+        const FILTER_OPTIONS: [(&str, &str); 2] = [("All", "All"), ("Favorites", "Favorites")];
+
         ui.dialog("indicators").title("Indicators").children(|ui| {
             ui.text("Search and add demo indicators. The dialog stays open so you can add more than one.");
-            for indicator in ["Moving Average", "RSI", "MACD", "Bollinger Bands", "Volume", "VWAP"] {
-                if ui.button(format!("＋  {indicator}")).w_fill().ghost().clicked() {
-                    self.indicator_count += 1;
-                }
+            ui.row().w_fill().gap(8).children(|ui| {
+                ui.text_input(&mut self.indicator_query)
+                    .placeholder("Search indicators")
+                    .clearable();
+                ui.select(&mut self.indicator_filter, &FILTER_OPTIONS).small();
+            });
+
+            let query = self.indicator_query.to_ascii_lowercase();
+            let matches: Vec<&str> = INDICATORS
+                .iter()
+                .copied()
+                .filter(|indicator| indicator.to_ascii_lowercase().contains(&query))
+                .filter(|indicator| {
+                    self.indicator_filter == "All"
+                        || self.favorite_indicators.iter().any(|item| item == indicator)
+                })
+                .collect();
+
+            if matches.is_empty() {
+                ui.text("No indicators match this search.").text_sm().muted();
+            }
+            for indicator in matches {
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text(indicator);
+                    ui.spacer();
+                    let is_favorite = self
+                        .favorite_indicators
+                        .iter()
+                        .any(|item| item == indicator);
+                    if ui.button(if is_favorite { "★" } else { "☆" }).ghost().clicked() {
+                        self.toggle_indicator_favorite(indicator);
+                    }
+                    if ui.button("＋ Add").small().primary().clicked() {
+                        self.indicator_count += 1;
+                    }
+                });
             }
             ui.text(format!("Added indicators: {}", self.indicator_count)).text_sm().muted();
             if ui.button("Done").primary().clicked() {
@@ -512,6 +572,15 @@ mod tests {
         assert!(!app.create_watchlist());
         assert_eq!(app.watchlists.len(), 1);
         assert!(app.watchlist_name_error);
+    }
+
+    #[test]
+    fn indicator_favorites_can_be_toggled_on_and_off() {
+        let mut app = RViewApp::default();
+        app.toggle_indicator_favorite("RSI");
+        assert_eq!(app.favorite_indicators, vec!["RSI"]);
+        app.toggle_indicator_favorite("RSI");
+        assert!(app.favorite_indicators.is_empty());
     }
 
     #[test]
