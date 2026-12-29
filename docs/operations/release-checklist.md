@@ -1,9 +1,14 @@
-# Lista de verificación de release
+# Lista de verificación de distribución
 
-- [ ] SemVer y changelog revisados.
-- [ ] Compatibilidad y migraciones documentadas.
-- [ ] CI verde en el commit objetivo.
-- [ ] Licencia y avisos incluidos.
-- [ ] Artefactos reproducibles y checksums cuando aplique.
-- [ ] Secretos y permisos de workflow revisados.
-- [ ] Notas de release y rollback preparados.
+La distribución continúa **Por definir**. Antes de habilitar releases:
+
+- [ ] Formatos Windows y Linux decididos y documentados.
+- [ ] Targets, arquitecturas y requisitos del sistema definidos.
+- [ ] CI verde en los sistemas objetivo.
+- [ ] Changelog y versión revisados.
+- [ ] Licencia definitiva y avisos incluidos.
+- [ ] Firma, checksums, SBOM y procedencia definidos.
+- [ ] Mecanismo de actualización y rollback documentado.
+- [ ] Secretos y permisos de workflows revisados.
+- [ ] Artefactos probados en entornos limpios.
+- [ ] Aprobación explícita del mantenedor antes de publicar.
