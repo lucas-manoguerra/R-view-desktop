@@ -2,7 +2,7 @@
 
 R-view-desktop es una aplicación de escritorio en Rust orientada al análisis técnico de gráficos financieros.
 
-**Estado:** prototipo temprano. El proyecto está construyendo primero la interfaz; todavía no integra un motor de gráficos, proveedores de datos ni ejecución de órdenes.
+**Estado:** prototipo temprano. Ya integra datos públicos de Binance Spot mediante REST y WebSocket, además del shell inicial de UI. Todavía no integra un motor de gráficos ni ejecución de órdenes.
 
 ## Objetivos
 
@@ -11,18 +11,24 @@ R-view-desktop es una aplicación de escritorio en Rust orientada al análisis t
 - Bajo consumo de memoria y baja latencia como objetivos de ingeniería.
 - Rust con CPUI para la interfaz nativa.
 - Dependencias explícitas, auditadas y justificadas.
-- Separación clara entre UI, estado de aplicación, lógica de dominio y adaptadores externos cuando estos se incorporen.
+- Separación clara entre UI, estado de aplicación, modelos de dominio y adaptadores de proveedores de mercado.
 
 ## Estado actual
 
-La primera entrega de UI define:
+La primera entrega funcional incluye:
 - Ventana de escritorio y shell adaptable.
-- Header con selección inicial de timeframe.
-- DrawTools reservado a 40 px.
-- Área de gráfico flexible con placeholder.
-- RightToolbar fijada al borde derecho.
-- Watchlist opcional entre el gráfico y RightToolbar.
-- Datos de símbolos ficticios, claramente identificados como demo.
+- Header compacto con favoritos de timeframe y selectores CPUI.
+- DrawTools y RightToolbar de 37 px; RightToolbar fijada al borde derecho.
+- Área de gráfico flexible; el renderer sigue pendiente.
+- Watchlist con identidad de instrumento (proveedor + mercado + símbolo).
+- Búsqueda real del catálogo público de Binance Spot.
+- Histórico de hasta 500 velas y stream WebSocket para el símbolo/timeframe activo.
+- Watchlist con precio y variación porcentual de 24 h mediante ticker REST agrupado y stream combinado.
+- Indicador de conexión y cotizaciones reales; no se dibujan velas hasta integrar el motor de gráficos.
+
+La arquitectura de proveedores está descrita en [docs/architecture/market-data.md](docs/architecture/market-data.md). Binance Spot es el primer adaptador; el registro permite añadir otros proveedores.
+
+**Importante:** el acceso público sin API key no implica permiso comercial o de redistribución. La integración Binance actual se limita a desarrollo/evaluación no comercial hasta revisar las condiciones de datos y obtener las licencias necesarias para cualquier uso comercial.
 
 La especificación funcional está en [docs/ui/interface-specification.md](docs/ui/interface-specification.md). Los requisitos aún no decididos permanecen marcados como **Por definir**.
 
@@ -56,6 +62,9 @@ cargo audit
 
 - [Especificación de interfaz](docs/ui/interface-specification.md)
 - [Principios de arquitectura](docs/architecture/principles.md)
+- [Arquitectura de datos de mercado](docs/architecture/market-data.md)
+- [ADR-002: proveedores de datos](docs/decisions/002-market-data-providers.md)
+- [Referencias visuales](reference/README.md)
 - [Guardas de arquitectura](docs/architecture/guardrails.md)
 - [Política de dependencias](docs/dependencies/policy.md)
 - [Modelo de amenazas inicial](docs/security/threat-model.md)

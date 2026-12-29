@@ -17,9 +17,9 @@
 ## UI y MVP
 La especificación detallada está en [docs/ui/interface-specification.md](docs/ui/interface-specification.md).
 
-Resumen del layout: Header arriba. Debajo, DrawTools de 40 px, Chart flexible, Sidebar opcional y RightToolbar anclada al borde derecho. El Sidebar se inserta entre Chart y RightToolbar y reduce el ancho del Chart; nunca lo cubre. El primer panel es Watchlist.
+Resumen del layout: Header arriba. Debajo, DrawTools de 37 px, Chart flexible, Sidebar opcional y RightToolbar de 37 px anclada al borde derecho. El Sidebar se inserta entre Chart y RightToolbar y reduce el ancho del Chart; nunca lo cubre. El primer panel es Watchlist.
 
-El prototipo utiliza datos simulados. El motor de gráficos se desarrollará después de validar la UI.
+El shell se conecta a Binance Spot mediante REST/WebSocket públicos para catálogo, histórico y velas en tiempo real. El motor de gráficos se desarrollará después; los datos recibidos aún no se dibujan.
 
 ## Stack técnico
 - Lenguaje: Rust.
@@ -28,7 +28,9 @@ El prototipo utiliza datos simulados. El motor de gráficos se desarrollará des
 - Arquitectura inicial: un paquete Rust con módulos cohesionados. Crear un workspace solo si aparece una necesidad concreta.
 
 ## Integraciones
-- Proveedores de símbolos/datos: Por definir.
+- Primer proveedor: Binance Spot público, sin API key.
+- Arquitectura: contrato MarketDataProvider + ProviderRegistry; la identidad de instrumento incluye proveedor, mercado y símbolo.
+- Proveedores adicionales: Por definir; deben implementarse como adaptadores independientes.
 - Motor de gráficos: Por definir.
 - Persistencia: Por definir.
 
@@ -38,7 +40,7 @@ El prototipo utiliza datos simulados. El motor de gráficos se desarrollará des
 - Watchlist y RightToolbar.
 - Navegación por teclado.
 - Temas claro/oscuro.
-- No incluye por ahora datos de mercado, trading ni motor de gráficos.
+- No incluye trading, conexión a cuentas, cálculo real de indicadores ni renderer de gráficos.
 
 ## Decisiones pendientes
 - Proveedores y licencias de datos.

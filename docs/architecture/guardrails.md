@@ -7,7 +7,7 @@ R-view-desktop se mantiene en un único paquete Rust. La interfaz CPUI es la cap
 ## Invariantes de UI
 
 - El orden horizontal es DrawTools, Chart, Sidebar opcional y RightToolbar.
-- DrawTools reserva 40 px.
+- DrawTools reserva 37 px.
 - Chart ocupa todo el espacio flexible disponible.
 - RightToolbar permanece pegada al borde derecho.
 - El Sidebar se inserta entre Chart y RightToolbar y reduce el ancho del Chart; no lo superpone.

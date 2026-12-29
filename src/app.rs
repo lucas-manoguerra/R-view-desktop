@@ -1,4 +1,12 @@
+use std::{collections::HashMap, sync::mpsc::Receiver};
+
 use cpui::{App, Color, Key, Ui};
+use rust_decimal::Decimal;
+
+use r_view_desktop::market_data::{
+    Candle, Instrument, MarketDataChannel, MarketDataClient, MarketDataEvent, MarketDataHandle,
+    MarketQuote, Timeframe,
+};
 
 const DRAW_TOOLS_WIDTH: u32 = 37;
 const SIDEBAR_WIDTH: u32 = 280;
@@ -10,20 +18,7 @@ const SYMBOLS: &[&str] = &[
     "AAPL", "MSFT", "NVDA", "SPY",
 ];
 const TIMEFRAMES: &[&str] = &[
-    "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1D", "1W", "1M",
-];
-const TIMEFRAME_OPTIONS: [(&str, &str); 11] = [
-    ("1m", "1m"),
-    ("3m", "3m"),
-    ("5m", "5m"),
-    ("15m", "15m"),
-    ("30m", "30m"),
-    ("1h", "1h"),
-    ("2h", "2h"),
-    ("4h", "4h"),
-    ("1D", "1D"),
-    ("1W", "1W"),
-    ("1M", "1M"),
+    "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1D", "3D", "1W", "1M",
 ];
 const CHART_TYPE_OPTIONS: [(&str, &str); 5] = [
     ("Candles", "Candles"),
@@ -36,15 +31,15 @@ const CHART_TYPE_OPTIONS: [(&str, &str); 5] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Watchlist {
     name: String,
-    symbols: Vec<String>,
+    symbols: Vec<Instrument>,
 }
 
-#[derive(Debug)]
 pub struct RViewApp {
-    active_symbol: String,
+    active_instrument: Instrument,
     active_timeframe: &'static str,
     active_chart_type: &'static str,
     sidebar_open: bool,
+    watchlist_expanded: bool,
     watchlists: Vec<Watchlist>,
     active_watchlist: usize,
     show_create_watchlist: bool,
@@ -52,29 +47,43 @@ pub struct RViewApp {
     watchlist_name_error: bool,
     symbol_query: String,
     selected_symbol_index: usize,
-    recent_symbols: Vec<String>,
+    symbol_search_requested: Option<String>,
+    symbol_search_results: Vec<Instrument>,
+    symbol_search_loaded: bool,
+    recent_symbols: Vec<Instrument>,
+    recent_query: String,
     favorite_timeframes: Vec<String>,
     add_search_to_watchlist: bool,
     indicator_query: String,
+    indicator_last_query: String,
+    selected_indicator_index: usize,
     indicator_filter: &'static str,
     favorite_indicators: Vec<String>,
     indicator_count: usize,
+    market_data_handle: Option<MarketDataHandle>,
+    market_data_events: Option<Receiver<MarketDataEvent>>,
+    market_data_selection: Option<(Instrument, String)>,
+    watchlist_quotes: HashMap<Instrument, MarketQuote>,
+    watchlist_subscription: Option<(usize, Vec<Instrument>)>,
+    market_candles: Vec<Candle>,
+    live_price: Option<Decimal>,
+    market_status: String,
 }
 
 impl Default for RViewApp {
     fn default() -> Self {
         Self {
-            active_symbol: "BTCUSDT".to_owned(),
+            active_instrument: Instrument::binance_spot("BTCUSDT"),
             active_timeframe: "1D",
             active_chart_type: "Candles",
             sidebar_open: false,
+            watchlist_expanded: false,
             watchlists: vec![Watchlist {
                 name: "Main watchlist".to_owned(),
                 symbols: vec![
-                    "BTCUSDT".to_owned(),
-                    "ETHUSDT".to_owned(),
-                    "SOLUSDT".to_owned(),
-                    "EURUSD".to_owned(),
+                    Instrument::binance_spot("BTCUSDT"),
+                    Instrument::binance_spot("ETHUSDT"),
+                    Instrument::binance_spot("SOLUSDT"),
                 ],
             }],
             active_watchlist: 0,
@@ -83,7 +92,14 @@ impl Default for RViewApp {
             watchlist_name_error: false,
             symbol_query: String::new(),
             selected_symbol_index: 0,
-            recent_symbols: vec!["BTCUSDT".to_owned(), "ETHUSDT".to_owned()],
+            symbol_search_requested: None,
+            symbol_search_results: Vec::new(),
+            symbol_search_loaded: false,
+            recent_symbols: vec![
+                Instrument::binance_spot("BTCUSDT"),
+                Instrument::binance_spot("ETHUSDT"),
+            ],
+            recent_query: String::new(),
             favorite_timeframes: vec![
                 "1m".to_owned(),
                 "5m".to_owned(),
@@ -94,23 +110,148 @@ impl Default for RViewApp {
             ],
             add_search_to_watchlist: false,
             indicator_query: String::new(),
+            indicator_last_query: String::new(),
+            selected_indicator_index: 0,
             indicator_filter: "All",
             favorite_indicators: Vec::new(),
             indicator_count: 0,
+            market_data_handle: None,
+            market_data_events: None,
+            market_data_selection: None,
+            watchlist_quotes: HashMap::new(),
+            watchlist_subscription: None,
+            market_candles: Vec::new(),
+            live_price: None,
+            market_status: "Offline".to_owned(),
         }
     }
 }
 
 impl RViewApp {
-    fn remember_symbol(&mut self, symbol: &str) {
-        self.recent_symbols.retain(|item| item != symbol);
-        self.recent_symbols.insert(0, symbol.to_owned());
+    pub fn with_market_data(client: MarketDataClient) -> Self {
+        let mut app = Self::default();
+        let initial_watchlist = app.watchlists[0].symbols.clone();
+        client
+            .handle
+            .subscribe(Instrument::binance_spot("BTCUSDT"), Timeframe::new("1D"));
+        client.handle.update_watchlist(initial_watchlist.clone());
+        app.watchlist_subscription = Some((0, initial_watchlist));
+        app.market_data_handle = Some(client.handle);
+        app.market_data_events = Some(client.events);
+        app.market_data_selection = Some((Instrument::binance_spot("BTCUSDT"), "1D".to_owned()));
+        app.market_status = "Connecting".to_owned();
+        app
+    }
+
+    fn sync_market_data(&mut self) {
+        let pending_events: Vec<MarketDataEvent> = self
+            .market_data_events
+            .as_ref()
+            .map(|events| events.try_iter().collect())
+            .unwrap_or_default();
+        for event in pending_events {
+            match event {
+                MarketDataEvent::History {
+                    instrument,
+                    timeframe,
+                    candles,
+                } if instrument == self.active_instrument && timeframe == self.active_timeframe => {
+                    self.market_candles = candles;
+                }
+                MarketDataEvent::Kline {
+                    instrument,
+                    timeframe,
+                    candle,
+                    ..
+                } if instrument == self.active_instrument && timeframe == self.active_timeframe => {
+                    self.live_price = Some(candle.close);
+                    if let Some(last) = self.market_candles.last_mut() {
+                        if last.open_time_ms == candle.open_time_ms {
+                            *last = candle;
+                        } else {
+                            self.market_candles.push(candle);
+                        }
+                    } else {
+                        self.market_candles.push(candle);
+                    }
+                    if self.market_candles.len() > 1000 {
+                        self.market_candles.remove(0);
+                    }
+                }
+                MarketDataEvent::ConnectionStatus {
+                    instrument,
+                    channel: MarketDataChannel::Chart,
+                    status,
+                } if instrument == self.active_instrument => {
+                    self.market_status = status;
+                }
+                MarketDataEvent::ConnectionStatus { .. } => {}
+                MarketDataEvent::Instruments { query, instruments }
+                    if query == self.symbol_query.trim().to_ascii_lowercase() =>
+                {
+                    self.symbol_search_results = instruments;
+                    self.symbol_search_loaded = true;
+                }
+                MarketDataEvent::Error {
+                    instrument: Some(instrument),
+                    message,
+                } if instrument == self.active_instrument => {
+                    self.market_status = format!("Error: {message}");
+                }
+                MarketDataEvent::Error {
+                    instrument: None,
+                    message,
+                } => self.market_status = format!("Provider search: {message}"),
+                MarketDataEvent::Quote(quote) => self.apply_quote(quote),
+                _ => {}
+            }
+        }
+
+        let watchlist_selection = (
+            self.active_watchlist,
+            self.watchlists[self.active_watchlist].symbols.clone(),
+        );
+        if self.watchlist_subscription.as_ref() != Some(&watchlist_selection) {
+            self.watchlist_quotes
+                .retain(|instrument, _| watchlist_selection.1.contains(instrument));
+            if let Some(handle) = &self.market_data_handle {
+                handle.update_watchlist(watchlist_selection.1.clone());
+            }
+            self.watchlist_subscription = Some(watchlist_selection);
+        }
+
+        let selection = (
+            self.active_instrument.clone(),
+            self.active_timeframe.to_owned(),
+        );
+        if self.market_data_selection.as_ref() != Some(&selection) {
+            if let Some(handle) = &self.market_data_handle {
+                handle.subscribe(selection.0.clone(), Timeframe::new(selection.1.clone()));
+                self.market_status = "Connecting".to_owned();
+                self.market_candles.clear();
+                self.live_price = None;
+            }
+            self.market_data_selection = Some(selection);
+        }
+    }
+
+    fn apply_quote(&mut self, quote: MarketQuote) {
+        if quote.instrument == self.active_instrument {
+            self.live_price = Some(quote.last_price);
+        }
+        self.watchlist_quotes
+            .insert(quote.instrument.clone(), quote);
+    }
+
+    fn remember_instrument(&mut self, instrument: &Instrument) {
+        self.recent_symbols.retain(|item| item != instrument);
+        self.recent_symbols.insert(0, instrument.clone());
         self.recent_symbols.truncate(12);
     }
 
-    fn choose_symbol(&mut self, symbol: &str) {
-        self.active_symbol = symbol.to_owned();
-        self.remember_symbol(symbol);
+    fn choose_instrument(&mut self, instrument: &Instrument) {
+        self.active_instrument = instrument.clone();
+        self.remember_instrument(instrument);
     }
 
     fn create_watchlist(&mut self) -> bool {
@@ -181,25 +322,46 @@ impl RViewApp {
                 });
                 ui.separator();
                 if ui
-                    .button(format!("⌕  {}", self.active_symbol))
+                    .button(format!("⌕  {}", self.active_instrument.symbol))
                     .outline()
                     .clicked()
                 {
                     self.symbol_query.clear();
+                    self.symbol_search_requested = None;
+                    self.symbol_search_results.clear();
+                    self.symbol_search_loaded = false;
                     self.add_search_to_watchlist = false;
                     ui.open_dialog("symbol-search");
                 }
                 let recent_menu = ui.button("◷ Recent").ghost().response();
                 ui.dropdown_menu(&recent_menu).children(|ui| {
-                    if self.recent_symbols.is_empty() {
-                        ui.menu_label("No recent symbols");
+                    ui.text_input(&mut self.recent_query)
+                        .placeholder("Search recent symbols")
+                        .clearable();
+                    let query = self.recent_query.trim().to_ascii_lowercase();
+                    let matches: Vec<Instrument> = self
+                        .recent_symbols
+                        .iter()
+                        .filter(|instrument| {
+                            instrument.symbol.to_ascii_lowercase().contains(&query)
+                                || instrument.provider.0.to_ascii_lowercase().contains(&query)
+                        })
+                        .cloned()
+                        .collect();
+
+                    if matches.is_empty() {
+                        ui.menu_label("No matching recent symbols");
                     }
-                    for symbol in self.recent_symbols.clone() {
-                        if ui.menu_item(&symbol).clicked() {
-                            self.choose_symbol(&symbol);
+                    for instrument in matches {
+                        let label = format!("{} · {}", instrument.symbol, instrument.provider.0);
+                        if ui.menu_item(&label).clicked() {
+                            self.choose_instrument(&instrument);
                         }
                     }
                 });
+                if let Some(price) = self.live_price {
+                    ui.text(format!("{}", price.normalize())).text_sm();
+                }
                 ui.separator();
 
                 for timeframe in TIMEFRAMES {
@@ -213,8 +375,32 @@ impl RViewApp {
                         self.active_timeframe = *timeframe;
                     }
                 }
-                ui.select(&mut self.active_timeframe, &TIMEFRAME_OPTIONS)
-                    .small();
+                let timeframe_menu = ui
+                    .button(format!("{} ⌄", self.active_timeframe))
+                    .ghost()
+                    .response();
+                ui.dropdown_menu(&timeframe_menu).children(|ui| {
+                    ui.menu_label("Minutes");
+                    for timeframe in ["1m", "3m", "5m", "15m", "30m"] {
+                        if ui.menu_item(timeframe).clicked() {
+                            self.active_timeframe = timeframe;
+                        }
+                    }
+                    ui.menu_separator();
+                    ui.menu_label("Hours");
+                    for timeframe in ["1h", "2h", "4h", "6h", "8h", "12h"] {
+                        if ui.menu_item(timeframe).clicked() {
+                            self.active_timeframe = timeframe;
+                        }
+                    }
+                    ui.menu_separator();
+                    ui.menu_label("Days · Weeks · Months");
+                    for timeframe in ["1D", "3D", "1W", "1M"] {
+                        if ui.menu_item(timeframe).clicked() {
+                            self.active_timeframe = timeframe;
+                        }
+                    }
+                });
                 let current_is_favorite = self
                     .favorite_timeframes
                     .iter()
@@ -265,16 +451,31 @@ impl RViewApp {
                 let move_down = ui.take_key(Key::Down);
                 let accept = ui.take_key(Key::Enter);
                 ui.text_input(&mut self.symbol_query)
-                    .placeholder("Search symbol or company")
+                    .placeholder("Search symbol or asset (e.g. BTC, USDT)")
                     .clearable()
                     .autofocus();
 
-                let query = self.symbol_query.to_ascii_lowercase();
-                let matches: Vec<&str> = SYMBOLS
-                    .iter()
-                    .copied()
-                    .filter(|symbol| symbol.to_ascii_lowercase().contains(&query))
-                    .collect();
+                let query = self.symbol_query.trim().to_ascii_lowercase();
+                if self.symbol_search_requested.as_deref() != Some(query.as_str()) {
+                    self.symbol_search_results.clear();
+                    self.symbol_search_loaded = false;
+                    self.selected_symbol_index = 0;
+                    if let Some(handle) = &self.market_data_handle {
+                        handle.search_instruments(query.clone());
+                    }
+                    self.symbol_search_requested = Some(query.clone());
+                }
+
+                let matches: Vec<Instrument> = if self.market_data_handle.is_some() {
+                    self.symbol_search_results.clone()
+                } else {
+                    SYMBOLS
+                        .iter()
+                        .filter(|symbol| symbol.to_ascii_lowercase().contains(&query))
+                        .map(|symbol| Instrument::binance_spot(*symbol))
+                        .collect()
+                };
+
                 if matches.is_empty() {
                     self.selected_symbol_index = 0;
                 } else if move_down {
@@ -288,25 +489,40 @@ impl RViewApp {
                     self.selected_symbol_index = self.selected_symbol_index.min(matches.len() - 1);
                 }
 
-                if accept && let Some(symbol) = matches.get(self.selected_symbol_index).copied() {
+                if accept && let Some(instrument) = matches.get(self.selected_symbol_index).cloned()
+                {
                     if self.add_search_to_watchlist {
                         let watchlist = &mut self.watchlists[self.active_watchlist];
-                        if !watchlist.symbols.iter().any(|item| item == symbol) {
-                            watchlist.symbols.push(symbol.to_owned());
+                        if !watchlist.symbols.contains(&instrument) {
+                            watchlist.symbols.push(instrument);
                         }
                     } else {
-                        self.choose_symbol(symbol);
+                        self.choose_instrument(&instrument);
                         ui.close_dialog("symbol-search");
                     }
                 }
 
-                ui.text("DEMO SYMBOLS · ↑ ↓ NAVIGATE · ENTER SELECT")
+                ui.text("INSTRUMENTS · PROVIDER · MARKET · ↑ ↓ NAVIGATE · ENTER SELECT")
                     .text_sm()
                     .muted();
-                for (index, symbol) in matches.into_iter().enumerate() {
+                if matches.is_empty() {
+                    ui.text(if self.symbol_search_loaded {
+                        "No instruments found."
+                    } else {
+                        "Searching connected providers…"
+                    })
+                    .text_sm()
+                    .muted();
+                }
+
+                for (index, instrument) in matches.iter().enumerate() {
                     let selected = index == self.selected_symbol_index;
+                    let label = format!(
+                        "{}  ·  {}  ·  {:?}",
+                        instrument.symbol, instrument.provider.0, instrument.market
+                    );
                     if ui
-                        .button(symbol)
+                        .button(label)
                         .w_fill()
                         .when(selected, |button| button.primary())
                         .when(!selected, |button| button.ghost())
@@ -314,11 +530,11 @@ impl RViewApp {
                     {
                         if self.add_search_to_watchlist {
                             let watchlist = &mut self.watchlists[self.active_watchlist];
-                            if !watchlist.symbols.iter().any(|item| item == symbol) {
-                                watchlist.symbols.push(symbol.to_owned());
+                            if !watchlist.symbols.contains(instrument) {
+                                watchlist.symbols.push(instrument.clone());
                             }
                         } else {
-                            self.choose_symbol(symbol);
+                            self.choose_instrument(instrument);
                             ui.close_dialog("symbol-search");
                         }
                     }
@@ -338,48 +554,121 @@ impl RViewApp {
             "Volume",
             "VWAP",
         ];
-        const FILTER_OPTIONS: [(&str, &str); 2] = [("All", "All"), ("Favorites", "Favorites")];
 
         ui.dialog("indicators").title("Indicators").children(|ui| {
-            ui.text("Search and add demo indicators. The dialog stays open so you can add more than one.");
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.text_input(&mut self.indicator_query)
-                    .placeholder("Search indicators")
-                    .clearable();
-                ui.select(&mut self.indicator_filter, &FILTER_OPTIONS).small();
-            });
-
-            let query = self.indicator_query.to_ascii_lowercase();
-            let matches: Vec<&str> = INDICATORS
-                .iter()
-                .copied()
-                .filter(|indicator| indicator.to_ascii_lowercase().contains(&query))
-                .filter(|indicator| {
-                    self.indicator_filter == "All"
-                        || self.favorite_indicators.iter().any(|item| item == indicator)
-                })
-                .collect();
-
-            if matches.is_empty() {
-                ui.text("No indicators match this search.").text_sm().muted();
-            }
-            for indicator in matches {
-                ui.row().w_fill().gap(8).children(|ui| {
-                    ui.text(indicator);
-                    ui.spacer();
-                    let is_favorite = self
-                        .favorite_indicators
-                        .iter()
-                        .any(|item| item == indicator);
-                    if ui.button(if is_favorite { "★" } else { "☆" }).ghost().clicked() {
-                        self.toggle_indicator_favorite(indicator);
+            ui.text("Search and add indicators. The window stays open so you can add several.");
+            ui.row().w_fill().gap(12).children(|ui| {
+                ui.column().w(116).gap(6).children(|ui| {
+                    if ui
+                        .button(if self.indicator_filter == "All" {
+                            "●  All"
+                        } else {
+                            "All"
+                        })
+                        .w_fill()
+                        .ghost()
+                        .clicked()
+                    {
+                        self.indicator_filter = "All";
+                        self.selected_indicator_index = 0;
                     }
-                    if ui.button("＋ Add").small().primary().clicked() {
-                        self.indicator_count += 1;
+                    if ui
+                        .button(if self.indicator_filter == "Favorites" {
+                            "★  Favorites"
+                        } else {
+                            "Favorites"
+                        })
+                        .w_fill()
+                        .ghost()
+                        .clicked()
+                    {
+                        self.indicator_filter = "Favorites";
+                        self.selected_indicator_index = 0;
                     }
                 });
-            }
-            ui.text(format!("Added indicators: {}", self.indicator_count)).text_sm().muted();
+
+                ui.column().fill().gap(8).children(|ui| {
+                    let move_up = ui.take_key(Key::Up);
+                    let move_down = ui.take_key(Key::Down);
+                    let accept = ui.take_key(Key::Enter);
+                    ui.text_input(&mut self.indicator_query)
+                        .placeholder("Search indicators")
+                        .clearable()
+                        .autofocus();
+
+                    let query = self.indicator_query.to_ascii_lowercase();
+                    if query != self.indicator_last_query {
+                        self.indicator_last_query = query.clone();
+                        self.selected_indicator_index = 0;
+                    }
+                    let matches: Vec<&str> = INDICATORS
+                        .iter()
+                        .copied()
+                        .filter(|indicator| indicator.to_ascii_lowercase().contains(&query))
+                        .filter(|indicator| {
+                            self.indicator_filter == "All"
+                                || self
+                                    .favorite_indicators
+                                    .iter()
+                                    .any(|item| item == indicator)
+                        })
+                        .collect();
+
+                    if matches.is_empty() {
+                        self.selected_indicator_index = 0;
+                        ui.text("No indicators match this search.")
+                            .text_sm()
+                            .muted();
+                    } else if move_down {
+                        self.selected_indicator_index =
+                            (self.selected_indicator_index + 1) % matches.len();
+                    } else if move_up {
+                        self.selected_indicator_index = self
+                            .selected_indicator_index
+                            .checked_sub(1)
+                            .unwrap_or(matches.len() - 1);
+                    } else {
+                        self.selected_indicator_index =
+                            self.selected_indicator_index.min(matches.len() - 1);
+                    }
+
+                    if accept && !matches.is_empty() {
+                        self.indicator_count += 1;
+                    }
+
+                    for (index, indicator) in matches.into_iter().enumerate() {
+                        let selected = index == self.selected_indicator_index;
+                        ui.row().w_fill().gap(8).children(|ui| {
+                            if ui
+                                .button(indicator)
+                                .w_fill()
+                                .when(selected, |button| button.primary())
+                                .when(!selected, |button| button.ghost())
+                                .clicked()
+                            {
+                                self.indicator_count += 1;
+                            }
+                            let is_favorite = self
+                                .favorite_indicators
+                                .iter()
+                                .any(|item| item == indicator);
+                            if ui
+                                .button(if is_favorite { "★" } else { "☆" })
+                                .ghost()
+                                .clicked()
+                            {
+                                self.toggle_indicator_favorite(indicator);
+                            }
+                            if ui.button("＋").small().primary().clicked() {
+                                self.indicator_count += 1;
+                            }
+                        });
+                    }
+                });
+            });
+            ui.text(format!("Added indicators: {}", self.indicator_count))
+                .text_sm()
+                .muted();
             if ui.button("Done").primary().clicked() {
                 ui.close_dialog("indicators");
             }
@@ -403,26 +692,33 @@ impl RViewApp {
     fn chart_placeholder(&self, ui: &mut Ui<'_>) {
         ui.column().fill().p(16).gap(8).children(|ui| {
             ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading(&self.active_symbol);
+                ui.heading(&self.active_instrument.symbol);
                 ui.text("·");
-                ui.text("Demo workspace");
+                ui.text(format!("{} · {} candles", self.market_status, self.market_candles.len())).text_sm();
                 ui.spacer();
                 ui.text(self.active_timeframe);
                 ui.text(self.active_chart_type);
             });
             ui.column().fill().center().gap(8).children(|ui| {
                 ui.heading("Chart area");
-                ui.text("The chart engine will be integrated in a later stage.");
-                ui.text(
-                    "No market data is connected. Values shown in this prototype are placeholders.",
-                );
+                if let Some(price) = self.live_price {
+                    ui.heading(format!("{}", price.normalize()));
+                    ui.text(format!("Live market data · {}", self.active_instrument.provider.0)).text_sm().muted();
+                } else {
+                    ui.text(format!("Waiting for {} public market data…", self.active_instrument.provider.0));
+                }
+                ui.text("The chart renderer is not integrated yet; historical and live candles are received in the background.").text_sm().muted();
             });
         });
     }
 
     fn watchlist_sidebar(&mut self, ui: &mut Ui<'_>) {
         ui.column()
-            .w(SIDEBAR_WIDTH)
+            .w(if self.watchlist_expanded {
+                420
+            } else {
+                SIDEBAR_WIDTH
+            })
             .h_fill()
             .p(12)
             .gap(12)
@@ -433,8 +729,14 @@ impl RViewApp {
                     ui.spacer();
                     if ui.button("＋ Add").ghost().clicked() {
                         self.symbol_query.clear();
+                        self.symbol_search_requested = None;
+                        self.symbol_search_results.clear();
+                        self.symbol_search_loaded = false;
                         self.add_search_to_watchlist = true;
                         ui.open_dialog("symbol-search");
+                    }
+                    if ui.button("⛶").ghost().tooltip("Expand watchlist").clicked() {
+                        self.watchlist_expanded = !self.watchlist_expanded;
                     }
                     if ui.button("×").clicked() {
                         self.sidebar_open = false;
@@ -487,21 +789,51 @@ impl RViewApp {
                     });
                 }
                 ui.row().w_fill().gap(8).children(|ui| {
-                    ui.text("Symbol");
+                    ui.text("Symbol").text_sm().muted();
                     ui.spacer();
-                    ui.text("Last");
-                    ui.text("Change");
+                    ui.text("Last").text_sm().muted();
+                    ui.text("Change %").text_sm().muted();
                 });
-                for symbol in &self.watchlists[self.active_watchlist].symbols {
+                ui.text("FOLLOWING").text_sm().muted();
+                let symbols = self.watchlists[self.active_watchlist].symbols.clone();
+                if symbols.is_empty() {
+                    ui.text("No symbols in this watchlist.").text_sm().muted();
+                }
+                for instrument in &symbols {
+                    let quote = self.watchlist_quotes.get(instrument);
                     ui.row().w_fill().gap(8).children(|ui| {
-                        ui.text(symbol);
+                        ui.column().gap(2).children(|ui| {
+                            ui.text(&instrument.symbol);
+                            ui.text(&instrument.provider.0).text_sm().muted();
+                        });
                         ui.spacer();
-                        ui.text("—");
-                        ui.text("—");
+                        if let Some(quote) = quote {
+                            ui.text(format!("{}", quote.last_price.normalize()))
+                                .text_sm();
+                            if let Some(change) = quote.price_change_percent {
+                                let color = if change < Decimal::ZERO {
+                                    Color::hex(0xEF4444)
+                                } else if change > Decimal::ZERO {
+                                    Color::hex(0x22C55E)
+                                } else {
+                                    Color::hex(0x9CA3AF)
+                                };
+                                ui.text(format!("{change:+.2}%"))
+                                    .text_sm()
+                                    .text_color(color);
+                            } else {
+                                ui.text("—").text_sm();
+                            }
+                        } else {
+                            ui.text("—").text_sm();
+                            ui.text("—").text_sm();
+                        }
                     });
                 }
                 ui.spacer();
-                ui.text("Demo data · Not real-time").text_sm().muted();
+                ui.text("Live quotes · Registered providers")
+                    .text_sm()
+                    .muted();
             });
     }
 
@@ -526,6 +858,7 @@ impl RViewApp {
 
 impl App for RViewApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.sync_market_data();
         ui.column().fill().gap(0).children(|ui| {
             self.header(ui);
             ui.row().w_fill().h_fill().gap(0).children(|ui| {
@@ -545,14 +878,15 @@ impl App for RViewApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{RViewApp, Watchlist};
+    use super::{Instrument, MarketQuote, RViewApp, Watchlist};
+    use rust_decimal::Decimal;
 
     #[test]
     fn starts_with_watchlist_closed_and_demo_symbols() {
         let app = RViewApp::default();
         assert!(!app.sidebar_open);
-        assert_eq!(app.active_symbol, "BTCUSDT");
-        assert_eq!(app.watchlists[0].symbols.len(), 4);
+        assert_eq!(app.active_instrument.symbol, "BTCUSDT");
+        assert_eq!(app.watchlists[0].symbols.len(), 3);
     }
 
     #[test]
@@ -563,10 +897,9 @@ mod tests {
             Watchlist {
                 name: "Main watchlist".to_owned(),
                 symbols: vec![
-                    "BTCUSDT".to_owned(),
-                    "ETHUSDT".to_owned(),
-                    "SOLUSDT".to_owned(),
-                    "EURUSD".to_owned(),
+                    Instrument::binance_spot("BTCUSDT"),
+                    Instrument::binance_spot("ETHUSDT"),
+                    Instrument::binance_spot("SOLUSDT"),
                 ],
             }
         );
@@ -575,10 +908,10 @@ mod tests {
     #[test]
     fn selecting_a_symbol_moves_it_to_the_front_of_recents() {
         let mut app = RViewApp::default();
-        app.choose_symbol("NVDA");
-        app.choose_symbol("ETHUSDT");
-        assert_eq!(app.recent_symbols[0], "ETHUSDT");
-        assert_eq!(app.recent_symbols[1], "NVDA");
+        app.choose_instrument(&Instrument::binance_spot("NVDA"));
+        app.choose_instrument(&Instrument::binance_spot("ETHUSDT"));
+        assert_eq!(app.recent_symbols[0].symbol, "ETHUSDT");
+        assert_eq!(app.recent_symbols[1].symbol, "NVDA");
     }
 
     #[test]
@@ -610,6 +943,38 @@ mod tests {
         assert!(!app.create_watchlist());
         assert_eq!(app.watchlists.len(), 1);
         assert!(app.watchlist_name_error);
+    }
+
+    #[test]
+    fn quote_updates_watchlist_and_active_chart_price() {
+        let mut app = RViewApp::default();
+        let instrument = Instrument::binance_spot("BTCUSDT");
+        let quote = MarketQuote {
+            instrument: instrument.clone(),
+            last_price: Decimal::new(48_100, 0),
+            price_change_percent: Some(Decimal::new(-125, 2)),
+            event_time_ms: 1_700_000_000_000,
+        };
+
+        app.apply_quote(quote.clone());
+
+        assert_eq!(app.live_price, Some(Decimal::new(48_100, 0)));
+        assert_eq!(app.watchlist_quotes.get(&instrument), Some(&quote));
+    }
+
+    #[test]
+    fn quote_for_another_instrument_does_not_change_active_chart_price() {
+        let mut app = RViewApp::default();
+        let instrument = Instrument::binance_spot("ETHUSDT");
+        app.apply_quote(MarketQuote {
+            instrument: instrument.clone(),
+            last_price: Decimal::new(1_500, 0),
+            price_change_percent: Some(Decimal::new(25, 2)),
+            event_time_ms: 1_700_000_000_000,
+        });
+
+        assert!(app.live_price.is_none());
+        assert!(app.watchlist_quotes.contains_key(&instrument));
     }
 
     #[test]

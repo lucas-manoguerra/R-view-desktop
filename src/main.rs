@@ -2,6 +2,7 @@ mod app;
 
 use app::RViewApp;
 use cpui::Options;
+use r_view_desktop::market_data::MarketDataClient;
 
 fn main() -> Result<(), cpui::Error> {
     let options = Options::new("R-view-desktop")
@@ -9,5 +10,6 @@ fn main() -> Result<(), cpui::Error> {
         .min_size(960, 600)
         .centered();
 
-    cpui::run(options, RViewApp::default())
+    let market_data = MarketDataClient::start();
+    cpui::run(options, RViewApp::with_market_data(market_data))
 }

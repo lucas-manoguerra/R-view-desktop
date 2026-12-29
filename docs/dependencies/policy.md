@@ -25,6 +25,6 @@ CPUI es la dependencia de UI elegida para el prototipo. Sus dependencias transit
 
 ## Licencias
 
-La allowlist de `deny.toml` es explícita y no debe ampliarse para silenciar fallos. Cada nueva licencia debe revisarse por texto, compatibilidad y obligaciones antes de añadirse.
+La allowlist de `deny.toml` es explícita y no debe ampliarse para silenciar fallos. Cada nueva licencia debe revisarse por texto, compatibilidad y obligaciones antes de añadirse. Las excepciones por crate deben ser específicas y justificadas; por ejemplo, `CDLA-Permissive-2.0` se admite solo para los paquetes `webpki-roots` y `webpki-root-certs`, que distribuyen conjuntos de certificados CA como datos, no código fuente.
 
 La licencia del producto continúa **Por definir**. El archivo LICENSE heredado de la plantilla debe revisarse antes de cualquier distribución; no se debe inferir una licencia del paquete a partir de una allowlist de dependencias.

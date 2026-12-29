@@ -1,13 +1,14 @@
 # R-view-desktop — Especificación de interfaz
 
-**Estado:** especificación inicial del MVP  
-**Alcance:** prototipo de interfaz; no incluye todavía motor de gráficos ni conexión a proveedores financieros.
+**Estado:** especificación del MVP en evolución
+
+**Alcance actual:** shell UI y primer adaptador público Binance Spot; el renderer de gráficos sigue pendiente.
 
 ## 1. Producto
 
 R-view-desktop es una aplicación de escritorio multiplataforma orientada al análisis de gráficos de trading. Las plataformas objetivo iniciales son Windows y Linux (Ubuntu). La referencia visual es TradingView; se toma como inspiración de interacción y densidad de información, no como requisito de copiar su diseño.
 
-La prioridad inicial es construir una interfaz funcional y adaptable con datos simulados. El motor de gráficos se integrará en una etapa posterior.
+La prioridad es una interfaz funcional y adaptable. Binance Spot aporta el primer catálogo de instrumentos, histórico y stream de velas; los modelos y contratos de dominio permiten añadir otros proveedores sin acoplar la UI a sus payloads.
 
 ## 2. Principios de interfaz
 
@@ -17,8 +18,8 @@ La prioridad inicial es construir una interfaz funcional y adaptable con datos s
 - La barra de herramientas derecha permanece anclada al borde derecho.
 - Elegir el componente CPUI según la interacción: `Select` para opciones acotadas, `DropdownMenu` para acciones y `Dialog` solo para flujos complejos que necesitan una ventana independiente.
 - Los buscadores deben soportar teclado además de ratón.
-- Los estados vacíos y los datos simulados deben distinguirse claramente de datos reales.
-- No asumir proveedores, persistencia, sincronización ni políticas de privacidad todavía no definidas.
+- Los estados vacíos y placeholders deben distinguirse claramente de las cotizaciones y velas reales.
+- No asumir proveedores adicionales, persistencia, sincronización ni políticas de privacidad todavía no definidas.
 
 ## 3. Estructura principal
 
@@ -29,11 +30,11 @@ La ventana se divide en dos bandas verticales:
 
 El área de trabajo se compone horizontalmente y en este orden:
 
-`DrawTools (40 px) | Chart (flex) | Sidebar (opcional) | RightToolbar (ancho fijo)`
+`DrawTools (37 px) | Chart (flex) | Sidebar (opcional) | RightToolbar (37 px)`
 
 ### 3.1 DrawTools
 
-- Ancho inicial: 40 px.
+- Ancho inicial: 37 px.
 - Alto: todo el alto del área de trabajo.
 - En el primer prototipo reserva el espacio; las herramientas de dibujo quedan fuera de alcance.
 
@@ -81,27 +82,27 @@ Las acciones cuyo comportamiento no esté especificado todavía se pueden repres
 ### 4.2 Búsqueda de símbolos
 
 - Abre el modal **Search Symbols**.
-- Permite filtrar símbolos de distintos proveedores.
-- La navegación por resultados funciona con flechas.
-- Enter selecciona el resultado activo.
-- Al seleccionar, actualiza el símbolo del gráfico y cierra el modal.
-- El catálogo y los proveedores reales quedan **Por definir**; usar datos simulados en el prototipo.
+- Consulta el catálogo de los proveedores registrados.
+- Cada resultado identifica proveedor y tipo de mercado; el símbolo por sí solo no es una identidad global.
+- La navegación por resultados funciona con flechas y Enter selecciona el resultado activo.
+- Al seleccionar, actualiza el instrumento activo y cierra el modal.
+- Binance Spot es el primer proveedor conectado mediante endpoints públicos; no requiere API key.
 
 ### 4.3 Símbolos recientes
 
 - Abre un `DropdownMenu` separado del buscador general.
-- Lista símbolos por fecha, más recientes primero.
-- La navegación por teclado usa el comportamiento nativo del menú.
-- Al seleccionar, cambia el símbolo activo del gráfico.
+- Incluye búsqueda dentro del menú y lista instrumentos por fecha, más recientes primero.
+- Flechas arriba/abajo cambian el resultado activo y Enter selecciona.
+- Al seleccionar, cambia el instrumento activo del gráfico.
 
 ### 4.4 Timeframes
 
-- Usar el componente `Select` de CPUI para listar todos los timeframes disponibles.
+- Usar un `DropdownMenu` agrupado por unidades (minutos, horas, días/semanas/meses), sin abrir un modal.
 - La barra de favoritos se ordena de menor a mayor duración.
 - El timeframe activo permanece visible y se distingue sutilmente aunque no sea favorito.
 - Seleccionar un timeframe no implica añadirlo a favoritos.
-- Una estrella junto al `Select` marca o desmarca el timeframe actualmente seleccionado.
-- El catálogo exacto de timeframes queda **Por definir**.
+- Una estrella junto al dropdown marca o desmarca el timeframe actualmente seleccionado.
+- Los intervalos disponibles deben respetar las capacidades del proveedor activo; cada adaptador traduce el intervalo común a su formato sin perder distinciones como `1m` (minuto) y `1M` (mes).
 
 ### 4.5 Tipo de gráfico
 
@@ -131,8 +132,10 @@ La Watchlist se abre desde el único botón inicial de RightToolbar.
 - Este buscador reutiliza la interacción de búsqueda de símbolos, pero con contexto de acción distinto.
 - Al seleccionar un símbolo, se agrega a la watchlist activa.
 - **El modal permanece abierto** después de agregar un símbolo para permitir agregar varios.
-- La watchlist activa y sus elementos se representan inicialmente con datos simulados.
-- Persistencia y reglas para duplicados: **Por definir**.
+- Cada elemento se identifica por proveedor + mercado + símbolo.
+- La búsqueda consulta instrumentos de los proveedores registrados y los añade a la Watchlist activa sin cerrar el modal.
+- Precio y variación porcentual de 24 h se reciben por streams combinados agrupados por proveedor.
+- Persistencia y reglas avanzadas de agrupación: **Por definir**.
 
 ## 6. Comportamiento de diálogos, menús y teclado
 
@@ -151,7 +154,7 @@ Excepción deliberada: el modal de indicadores y el modal de búsqueda usado des
 
 El estado de UI debe representar, como mínimo:
 
-- Símbolo activo.
+- Instrumento activo (proveedor + mercado + símbolo).
 - Timeframe activo.
 - Tipo de gráfico activo.
 - Tema activo.
@@ -167,10 +170,9 @@ La forma concreta de los tipos y la gestión del estado se decidirán durante la
 
 ## 8. Fuera de alcance del prototipo inicial
 
-- Motor de gráficos y renderizado de velas.
-- Datos de mercado en tiempo real o históricos.
-- Integración con proveedores/brokers.
-- Ejecución de órdenes.
+- Motor de gráficos y renderizado del histórico/stream de velas.
+- Streams independientes de cotización para todos los instrumentos de Watchlist.
+- Integración con brokers y ejecución de órdenes.
 - Cálculo real de indicadores.
 - Persistencia definitiva y sincronización.
 - Sistema de cuentas/autenticación.
@@ -187,23 +189,22 @@ La forma concreta de los tipos y la gestión del estado se decidirán durante la
 
 ## 10. Decisiones pendientes
 
-- Framework y versión exacta de UI / backend de ventana.
 - Motor de gráficos.
-- Proveedores de datos y sus licencias.
+- Incorporación y evaluación de proveedores adicionales, sus mercados soportados, límites y licencias.
 - Persistencia local y formato de configuración.
 - Política de privacidad y telemetría.
 - Mecanismo de actualizaciones y firma de artefactos.
 - Ancho mínimo y configurable del sidebar.
 - Catálogos de símbolos, timeframes e indicadores.
 - Idiomas soportados.
-- Licencia definitiva del producto (la plantilla propone MIT; confirmar antes de distribuir).
+- Licencia definitiva del producto; confirmar antes de distribuir.
 - Requisitos mínimos de Windows y Ubuntu.
 - Métricas cuantitativas de rendimiento.
 
 ## 11. Criterios de aceptación del primer prototipo
 
 - [ ] La ventana muestra Header y área de trabajo.
-- [ ] DrawTools reserva 40 px.
+- [ ] DrawTools reserva 37 px.
 - [ ] Chart ocupa el espacio flexible.
 - [ ] RightToolbar permanece pegada al borde derecho.
 - [ ] Abrir Watchlist inserta Sidebar entre Chart y RightToolbar y reduce Chart.
@@ -216,4 +217,6 @@ La forma concreta de los tipos y la gestión del estado se decidirán durante la
 - [ ] Siempre permanece al menos una watchlist.
 - [ ] El modal de indicadores permite agregar varios elementos sin cerrarse.
 - [ ] Las interacciones principales de búsqueda funcionan con teclado.
-- [ ] El prototipo usa datos simulados y no presenta esos datos como cotizaciones reales.
+- [ ] Búsqueda, ticker inicial, histórico y stream público de Binance Spot funcionan sin API key.
+- [ ] Los datos muestran proveedor/mercado y los placeholders no se presentan como cotizaciones reales.
+- [ ] El renderer de gráficos debe consumir velas normalizadas del proveedor activo.

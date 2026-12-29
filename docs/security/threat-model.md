@@ -19,7 +19,7 @@ Este documento es un punto de partida, no una certificación ni una afirmación 
 - Cadena de suministro: crates, GitHub Actions, artefactos y futuras actualizaciones.
 - Integraciones futuras: servicios de datos y mecanismos de sincronización.
 
-Los flujos concretos, datos sensibles, almacenamiento y proveedores están **Por definir**.
+Los flujos concretos, datos sensibles, almacenamiento y proveedores futuros están **Por definir**. El primer adaptador realiza conexiones salientes TLS a `data-api.binance.vision` (HTTPS) y `data-stream.binance.vision` (WSS) para datos públicos Spot. No solicita API keys, no abre puertos entrantes y no implementa operaciones de cuenta ni trading.
 
 ## Amenazas a analizar
 

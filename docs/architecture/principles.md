@@ -9,15 +9,15 @@ La aplicación se mantiene inicialmente en un único paquete Rust. No se crea un
 - La composición de la aplicación conecta estado, UI y servicios.
 - Los componentes de UI presentan estado y emiten acciones; no deben contener lógica financiera.
 - Las features encapsulan comportamiento de producto (símbolos, watchlists, timeframes, indicadores y chart).
-- Los servicios definen puertos para capacidades externas; los adaptadores concretos se añaden cuando se elija un proveedor.
+- Los servicios definen puertos para capacidades externas; los adaptadores concretos implementan contratos independientes del proveedor.
 - La plataforma encapsula diferencias específicas de Windows/Linux cuando sean necesarias.
 
 ## Restricciones
 
-- El motor de gráficos y los proveedores de datos aún no existen.
+- El motor de gráficos aún no existe; Binance Spot es el primer adaptador de datos de mercado.
 - No se debe inventar una capa de dominio financiera antes de tener invariantes y requisitos.
 - No se debe añadir persistencia ni sincronización hasta decidir modelo y privacidad.
-- La UI inicial usa datos demo; deben distinguirse de datos de mercado reales.
+- Los datos de mercado reales deben distinguirse de placeholders; las features no deben consumir payloads específicos de un proveedor.
 - Mantén los módulos privados hasta que haya una API pública justificada.
 
 ## Validación
