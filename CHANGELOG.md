@@ -1,15 +1,25 @@
 # Changelog
 
-Los cambios notables siguen Keep a Changelog y SemVer.
+Los cambios notables se documentan aquí. Se sigue una convención inspirada en Keep a Changelog; el esquema de versionado de la aplicación se confirmará antes de distribuir.
 
 ## [Unreleased]
+
 ### Added
-- Generación de SBOM CycloneDX en releases y documentación de procedencia de artefactos.
-- Política de aprobación explícita para proyectos con un único mantenedor.
-### Fixed
-- Generación temporal de Cargo.lock en CI de seguridad para permitir auditorías en plantillas de bibliotecas.
-### Added
-- Validación de tags/versiones y empaquetado de releases con checksums, sin publicación automática.
-- Guía de distribución y criterios para artefactos multiplataforma.
-### Added
-- Base inicial de la plantilla Rust, documentación y automatización.
+- Especificación funcional inicial de la interfaz.
+- Shell inicial de escritorio con CPUI.
+- CI para Windows y Linux, comprobación MSRV y auditoría de dependencias.
+- Configuración de Dependabot para Cargo y GitHub Actions.
+- Contrato de proveedores, registro extensible y adaptador Binance Spot público (REST + WebSocket).
+- Búsqueda real de instrumentos, cotización inicial, 500 velas históricas y actualización de vela activa.
+- Cotizaciones y variación porcentual de 24 h en Watchlist con streams combinados por proveedor.
+- Referencias visuales del usuario y documentación de arquitectura de datos.
+
+### Changed
+- Adaptación de documentación y automatización desde la plantilla Rust al producto R-view-desktop.
+- Eliminación de flujos de release de crates que no corresponden a una aplicación de escritorio.
+
+### Por definir
+- Licencia definitiva.
+- Formatos de distribución y actualización.
+- Persistencia y privacidad.
+- Incorporación de proveedores adicionales y sus licencias.

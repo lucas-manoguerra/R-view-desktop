@@ -1,20 +1,36 @@
 # Guardas de arquitectura
 
-## Qué garantiza Cargo
-Cargo impide ciclos en el grafo de dependencias entre paquetes durante la resolución/build. No garantiza que el diseño interno de módulos sea cohesivo ni que las dependencias respeten límites de dominio.
+## Estructura actual
 
-## Reglas de revisión
+R-view-desktop es un Cargo workspace con la aplicación y el crate independiente rview-charts. La interfaz CPUI es la capa de presentación; el modelo del chart no depende de CPUI ni de proveedores y debe poder probarse sin servicios externos.
+
+## Invariantes de UI
+
+- El orden horizontal es DrawTools, Chart, Sidebar opcional y RightToolbar.
+- DrawTools reserva 35 px.
+- Chart ocupa todo el espacio flexible disponible.
+- RightToolbar permanece pegada al borde derecho.
+- El Sidebar se inserta entre Chart y RightToolbar y reduce el ancho del Chart; no lo superpone.
+- Los diálogos de búsqueda distinguen el contexto de acción. Añadir símbolos a una Watchlist no debe cerrar el diálogo; agregar indicadores tampoco debe cerrarlo.
+- Los datos de demostración deben identificarse como tales y nunca presentarse como cotizaciones en tiempo real.
+
+## Límites de módulos
+
+- La UI presenta estado y emite acciones; no contiene lógica de mercado ni cálculo de indicadores.
+- Las features encapsulan reglas de símbolos, watchlists, timeframes, indicadores y chart.
+- Los servicios/adaptadores para datos externos se añadirán solo después de elegir proveedores y contratos.
+- Los tipos de CPUI no deben filtrarse a modelos de dominio o interfaces públicas sin necesidad.
+- rview-charts no depende de CPUI, Binance ni adaptadores de red; la integración ocurre desde la aplicación hacia el chart.
+- Las APIs públicas del motor gráfico deben tener Rustdoc y ejemplos ejecutables; las diferencias respecto a Lightweight Charts 5.4.0 deben registrarse.
+- Evita ciclos conceptuales aunque el grafo Cargo sea acíclico.
 - Mantén módulos privados por defecto.
-- Evita que módulos de dominio dependan directamente de adaptadores concretos.
-- Evita ciclos conceptuales aunque el grafo de crates sea acíclico.
-- Separa crates solo cuando exista una frontera real de distribución, compilación, seguridad, reutilización o propiedad.
-- No expongas tipos de implementación como parte de la API pública sin necesidad.
-- Documenta los contratos entre crates y las reglas de dirección de dependencias.
 
 ## Cómo comprobar
-1. Revisa el grafo con `cargo tree --workspace`.
-2. Inspecciona la API con `cargo doc --workspace --no-deps`.
-3. Ejecuta pruebas de integración contra las interfaces públicas.
-4. Registra decisiones relevantes como ADR.
 
-La plantilla no incorpora un linter de arquitectura basado en convenciones arbitrarias. Si el proyecto define reglas mecánicas adicionales (por ejemplo, capas o namespaces), añade un test específico que las compruebe y documente por qué son invariantes del proyecto.
+1. Revisa el grafo con `cargo tree`.
+2. Inspecciona contratos con tests unitarios e integración.
+3. Comprueba el layout en ventanas redimensionadas y en Windows/Linux.
+4. Revisa la API con `cargo doc --no-deps`.
+5. Registra decisiones duraderas como ADR.
+
+No se añade un linter de arquitectura basado en convenciones arbitrarias. Introduce tests mecánicos solo para invariantes del producto documentadas aquí.

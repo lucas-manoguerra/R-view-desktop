@@ -1,42 +1,86 @@
 # R-view-desktop
 
-Terminal de trading enfocada en el análisis de gráficos financieros.
+R-view-desktop es una aplicación de escritorio en Rust orientada al análisis técnico de gráficos financieros.
 
-**Estado:** en desarrollo temprano. La primera etapa construye un prototipo de interfaz; todavía no incluye motor de gráficos, datos de mercado ni ejecución de órdenes.
+**Estado:** prototipo temprano. Ya integra datos públicos de Binance Spot mediante REST y WebSocket, además del shell inicial de UI. Todavía no integra un motor de gráficos ni ejecución de órdenes.
 
-## Objetivos iniciales
+## Objetivos
 
-- Aplicación de escritorio para Windows y Linux (Ubuntu).
-- Interfaz inspirada en la densidad de información y los flujos de análisis de TradingView.
-- Uso moderado de memoria y baja latencia como objetivos de diseño.
-- Arquitectura Rust modular y dependencias justificadas.
-- Prototipado de UI antes de implementar el motor de gráficos.
+- Windows y Linux (Ubuntu).
+- Interfaz de análisis inspirada en TradingView, sin pretender replicar su producto.
+- Bajo consumo de memoria y baja latencia como objetivos de ingeniería.
+- Rust con CPUI para la interfaz nativa.
+- Dependencias explícitas, auditadas y justificadas.
+- Separación clara entre UI, estado de aplicación, modelos de dominio y adaptadores de proveedores de mercado.
 
-## Especificación
+## Estado actual
 
-La especificación funcional de la interfaz está en [docs/ui/interface-specification.md](docs/ui/interface-specification.md). Las decisiones desconocidas se marcan como **Por definir** y no se consideran requisitos cerrados.
+La primera entrega funcional incluye:
+- Ventana de escritorio y shell adaptable.
+- Header compacto con favoritos de timeframe y selectores CPUI.
+- DrawTools y RightToolbar de 37 px; RightToolbar fijada al borde derecho.
+- Área de gráfico flexible; el renderer sigue pendiente.
+- Watchlist con identidad de instrumento (proveedor + mercado + símbolo).
+- Búsqueda real del catálogo público de Binance Spot.
+- Histórico de hasta 500 velas y stream WebSocket para el símbolo/timeframe activo.
+- Watchlist con precio y variación porcentual de 24 h mediante ticker REST agrupado y stream combinado.
+- Indicador de conexión y cotizaciones reales; no se dibujan velas hasta integrar el motor de gráficos.
 
-## Estado del alcance
+La arquitectura de proveedores está descrita en [docs/architecture/market-data.md](docs/architecture/market-data.md). Binance Spot es el primer adaptador; el registro permite añadir otros proveedores.
 
-### Prototipo inicial
-- Layout adaptable: Header, DrawTools (40 px), Chart flexible, Sidebar opcional y RightToolbar fija al borde derecho.
-- Watchlist lateral que reduce el espacio del Chart en lugar de superponerse.
-- Búsquedas y modales con navegación por teclado.
-- Datos simulados claramente identificados.
+**Importante:** el acceso público sin API key no implica permiso comercial o de redistribución. La integración Binance actual se limita a desarrollo/evaluación no comercial hasta revisar las condiciones de datos y obtener las licencias necesarias para cualquier uso comercial.
 
-### Fuera de alcance por ahora
-- Motor de gráficos.
-- Proveedores de datos financieros.
-- Indicadores calculados sobre datos reales.
-- Trading/ejecución de órdenes.
-- Persistencia definitiva, autenticación y sincronización.
+La especificación funcional está en [docs/ui/interface-specification.md](docs/ui/interface-specification.md). Los requisitos aún no decididos permanecen marcados como **Por definir**.
 
-## Desarrollo
+## Tecnología
 
-La plantilla base aporta workflows de CI, análisis estático, seguridad de dependencias y documentación. Conservamos esos controles y adaptaremos sus comandos al producto a medida que se implemente.
+- Rust edition 2024.
+- MSRV: Rust 1.89.
+- CPUI 0.4.3.
+- Plataformas objetivo iniciales: Windows 10+ y Linux con glibc 2.28+.
 
-Antes de añadir dependencias, consulta [la política de dependencias](docs/dependencies/policy.md). Lee [AGENTS.md](AGENTS.md) y las guardas de arquitectura antes de realizar cambios estructurales.
+## Desarrollo local
 
-## Licencia
+Instala Rust 1.89 o una versión estable posterior, y los requisitos nativos de CPUI para tu sistema operativo.
 
-La plantilla de origen contiene una propuesta MIT. La licencia definitiva del producto está **Por definir** y debe confirmarse antes de distribuir.
+```bash
+cargo run
+```
+
+Validaciones recomendadas:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-features
+cargo test --doc
+cargo deny check
+cargo audit
+```
+
+## Estructura y decisiones
+
+- [Especificación de interfaz](docs/ui/interface-specification.md)
+- [Principios de arquitectura](docs/architecture/principles.md)
+- [Arquitectura de datos de mercado](docs/architecture/market-data.md)
+- [ADR-002: proveedores de datos](docs/decisions/002-market-data-providers.md)
+- [Referencias visuales](reference/README.md)
+- [Guardas de arquitectura](docs/architecture/guardrails.md)
+- [Política de dependencias](docs/dependencies/policy.md)
+- [Modelo de amenazas inicial](docs/security/threat-model.md)
+- [Estrategia de pruebas](docs/testing/strategy.md)
+- [Proceso de contribución](CONTRIBUTING.md)
+
+Las decisiones de arquitectura se documentan como ADR en `docs/decisions/`. No se crean capas, crates ni integraciones sin una necesidad concreta.
+
+## Automatización
+
+GitHub Actions ejecuta formato, Clippy, tests y comprobaciones en Ubuntu y Windows para cada PR. Los PRs de Dependabot reciben los mismos checks con permisos de solo lectura. Dependabot revisa semanalmente las dependencias Cargo y las GitHub Actions; agrupa actualizaciones compatibles y separa las mayores y las de seguridad.
+
+No se habilita auto-merge de dependencias: cada PR debe superar CI y ser revisado por el mantenedor.
+
+## Distribución y licencia
+
+El formato de distribución (instalador Windows, paquete Linux, AppImage, etc.), el mecanismo de actualización y la firma de artefactos están **Por definir**. No se publican paquetes automáticamente.
+
+La licencia definitiva del producto está **Por definir**. El repositorio no incluye actualmente un archivo LICENSE; no se debe distribuir el software hasta adoptar una licencia.

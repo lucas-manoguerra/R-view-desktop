@@ -44,5 +44,11 @@ else
   skip_check "Dependency policy" "cargo-deny is not installed"
 fi
 
+if command -v cargo-audit >/dev/null 2>&1; then
+  run_check "RustSec audit" cargo audit
+else
+  skip_check "RustSec audit" "cargo-audit is not installed"
+fi
+
 printf '\nFINAL: %s\nREPORT: %s\n' "$([[ $FAILED -eq 0 ]] && echo PASS || echo FAIL)" "$REPORT" | tee -a "$REPORT"
 exit "$FAILED"

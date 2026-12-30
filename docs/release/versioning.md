@@ -1,3 +1,10 @@
-# Versionado y releases
+# Versionado
 
-Aplica SemVer: MAJOR para incompatibilidades públicas, MINOR para funcionalidad compatible y PATCH para correcciones compatibles. Antes de 1.0 documenta la inestabilidad, sin usarla para cambios silenciosos. Mantén CHANGELOG, notas de migración y tags. Verifica artefactos y checksums cuando distribuyas binarios. Nunca publiques secretos en workflows.
+El esquema de versionado de R-view-desktop se confirmará antes de la primera distribución pública.
+
+Mientras tanto:
+- Mantén la versión del paquete Cargo coherente con el estado de desarrollo.
+- Registra cambios observables en CHANGELOG.md.
+- No crees tags ni GitHub Releases automáticamente.
+- Define compatibilidad, migraciones y política de actualización antes de prometer estabilidad.
+- No confundas el versionado del paquete Cargo con el versionado de futuros instaladores.

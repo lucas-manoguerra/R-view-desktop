@@ -1,13 +1,17 @@
 ---
-name: Solicitud de funcionalidad
-about: Proponer una mejora
+name: Propuesta de mejora
+about: Proponer una mejora para R-view-desktop
+title: "[Feature] "
 labels: enhancement
+assignees: ""
 ---
 
-## Problema que resuelve
+## Problema o necesidad
 
-## Propuesta
+## Comportamiento propuesto
 
 ## Alternativas consideradas
 
-## Criterios de aceptación
+## Impacto en la interfaz o arquitectura
+
+Indica si la propuesta afecta la especificación, privacidad, persistencia, datos de mercado o distribución.

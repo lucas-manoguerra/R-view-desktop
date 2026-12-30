@@ -48,6 +48,14 @@ if (Get-Command cargo-deny -ErrorAction SilentlyContinue) {
     Write-Report "RESULT: SKIP (cargo-deny is not installed)"
 }
 
+if (Get-Command cargo-audit -ErrorAction SilentlyContinue) {
+    Invoke-Check "RustSec audit" "cargo" @("audit")
+} else {
+    Write-Report ""
+    Write-Report "## RustSec audit"
+    Write-Report "RESULT: SKIP (cargo-audit is not installed)"
+}
+
 $Final = if ($script:Failed) { "FAIL" } else { "PASS" }
 Write-Report ""
 Write-Report "FINAL: $Final"
