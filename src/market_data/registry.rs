@@ -9,15 +9,20 @@ pub enum ProviderRegistryError {
 }
 
 /// Runtime registry that decouples consumers from concrete exchange adapters.
+#[derive(Default)]
 pub struct ProviderRegistry {
     providers: HashMap<String, Arc<dyn MarketDataProvider>>,
 }
 
 impl ProviderRegistry {
+    /// Creates an empty registry for explicit provider composition.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates a registry containing the built-in provider adapters.
     pub fn with_defaults() -> Self {
-        let mut registry = Self {
-            providers: HashMap::new(),
-        };
+        let mut registry = Self::default();
         registry
             .register(Arc::new(BinanceSpotProvider::default()))
             .expect("default Binance provider ID must be unique");

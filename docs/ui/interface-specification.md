@@ -36,7 +36,9 @@ El área de trabajo se compone horizontalmente y en este orden:
 
 - Ancho inicial: 37 px.
 - Alto: todo el alto del área de trabajo.
-- En el primer prototipo reserva el espacio; las herramientas de dibujo quedan fuera de alcance.
+- Presenta herramientas compactas seleccionables: cursor, cruz, línea de tendencia, línea horizontal, rayo, pincel, texto y medición.
+- La herramienta activa se distingue visualmente y puede volver a Cursor.
+- La selección es estado de UI; la interacción de dibujo sobre el chart queda pendiente de integrar el renderer.
 
 ### 3.2 Chart
 
@@ -49,8 +51,9 @@ El área de trabajo se compone horizontalmente y en este orden:
 
 - Permanece anclada al borde derecho de la ventana.
 - No se desplaza cuando se abre o cierra el sidebar.
-- Contiene botones cuadrados para seleccionar el panel lateral activo.
-- En el MVP inicial solo incluye Watchlist.
+- Contiene botones compactos con tooltip para acceder a los paneles y acciones laterales.
+- Watchlist permite mostrar/ocultar el sidebar; Indicators abre el catálogo existente y Search abre el buscador de instrumentos.
+- Los paneles adicionales se incorporarán cuando exista su funcionalidad real.
 
 ### 3.4 Sidebar
 
@@ -59,6 +62,9 @@ El área de trabajo se compone horizontalmente y en este orden:
 - Ancho configurable: **Por definir**.
 - Puede cerrarse desde el control correspondiente.
 - En el primer MVP implementa Watchlist.
+- La Watchlist se muestra abierta al iniciar para ofrecer contexto de mercado inmediato; el usuario puede cerrarla desde el panel o la RightToolbar.
+- Las filas de instrumentos permiten seleccionar el activo y actualizar el contexto del gráfico.
+- Las cotizaciones se presentan en columnas compactas (último precio y variación porcentual), con estados de conexión visibles.
 
 ## 4. Header
 
@@ -66,18 +72,7 @@ El header contiene, de izquierda a derecha:
 
 ### 4.1 Menú de aplicación
 
-Un botón con avatar/icono que abre un `DropdownMenu` de CPUI con:
-
-- Inicio
-- Novedades
-- Configuración
-- Pantalla completa
-- Tema claro/oscuro
-- Mostrar/ocultar DrawTools
-- Idioma
-- Atajos de teclado
-
-Las acciones cuyo comportamiento no esté especificado todavía se pueden representar en el prototipo, pero deben quedar identificadas como pendientes.
+Un botón de aplicación abre un `DropdownMenu` de CPUI con acciones implementadas para mostrar/ocultar Watchlist y abrir Search Symbols. Las opciones futuras (configuración, tema, pantalla completa, idioma y atajos) se incorporarán cuando tengan comportamiento definido; no se presentan como acciones activas antes de tiempo.
 
 ### 4.2 Búsqueda de símbolos
 
@@ -171,7 +166,6 @@ La forma concreta de los tipos y la gestión del estado se decidirán durante la
 ## 8. Fuera de alcance del prototipo inicial
 
 - Motor de gráficos y renderizado del histórico/stream de velas.
-- Streams independientes de cotización para todos los instrumentos de Watchlist.
 - Integración con brokers y ejecución de órdenes.
 - Cálculo real de indicadores.
 - Persistencia definitiva y sincronización.
@@ -203,7 +197,8 @@ La forma concreta de los tipos y la gestión del estado se decidirán durante la
 
 ## 11. Criterios de aceptación del primer prototipo
 
-- [ ] La ventana muestra Header y área de trabajo.
+- [ ] La ventana muestra Header y área de trabajo, con Watchlist abierta inicialmente.
+- [ ] Las filas de Watchlist seleccionan el instrumento activo sin crear una nueva conexión por símbolo.
 - [ ] DrawTools reserva 37 px.
 - [ ] Chart ocupa el espacio flexible.
 - [ ] RightToolbar permanece pegada al borde derecho.

@@ -1,7 +1,7 @@
 use std::{
     str::FromStr,
     sync::{Arc, mpsc::Sender},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use async_trait::async_trait;
@@ -23,6 +23,31 @@ use super::{
 const REST_BASE: &str = "https://data-api.binance.vision";
 const STREAM_BASE: &str = "wss://data-stream.binance.vision/ws";
 const COMBINED_STREAM_BASE: &str = "wss://data-stream.binance.vision/stream";
+const STABLE_CONNECTION_DURATION: Duration = Duration::from_secs(30);
+const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
+const KLINE_PAGE_LIMIT: u16 = 1000;
+const MAX_RECOVERED_CANDLES: usize = 1000;
+
+/// Returns the first open-time cursor after the last candle in a REST page.
+///
+/// Binance's `startTime` filter is inclusive and applies to candle open times.
+/// Advancing by one millisecond avoids requesting the last row again without
+/// assuming a fixed interval duration (which is important for monthly candles).
+fn next_kline_start_time(candles: &[Candle], current_start_time_ms: i64) -> Option<i64> {
+    candles
+        .last()?
+        .open_time_ms
+        .checked_add(1)
+        .filter(|next| *next > current_start_time_ms)
+}
+
+fn next_reconnect_delay(current: Duration, connected_for: Option<Duration>) -> Duration {
+    if connected_for.is_some_and(|duration| duration >= STABLE_CONNECTION_DURATION) {
+        Duration::from_secs(1)
+    } else {
+        (current * 2).min(MAX_RECONNECT_DELAY)
+    }
+}
 
 #[derive(Clone)]
 pub struct BinanceSpotProvider {
@@ -104,16 +129,46 @@ impl BinanceSpotProvider {
         }
     }
 
+    /// Parses a REST kline using the current UTC timestamp to determine closure.
+    ///
+    /// Binance REST responses can include the still-open interval. Its close time
+    /// is inclusive, so the candle is closed only after that timestamp has passed.
     fn parse_kline(raw: RawKline) -> Result<Candle, MarketDataError> {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+
+        Self::parse_kline_at(raw, now_ms)
+    }
+
+    /// Parses a REST kline against an explicit timestamp.
+    ///
+    /// # Parameters
+    ///
+    /// - raw: Binance's twelve-field REST kline payload.
+    /// - now_ms: Current UTC time in Unix milliseconds.
+    ///
+    /// # Returns
+    ///
+    /// The normalized candle, with `is_closed` derived from Binance's inclusive
+    /// close timestamp. This deterministic variant is also used by unit tests.
+    ///
+    /// # Examples
+    ///
+    /// A candle whose close timestamp is later than `now_ms` remains open.
+    fn parse_kline_at(raw: RawKline, now_ms: i64) -> Result<Candle, MarketDataError> {
+        let close_time_ms = raw.6;
         Ok(Candle {
             open_time_ms: raw.0,
-            close_time_ms: raw.6,
+            close_time_ms,
             open: Self::decimal(&raw.1, "open")?,
             high: Self::decimal(&raw.2, "high")?,
             low: Self::decimal(&raw.3, "low")?,
             close: Self::decimal(&raw.4, "close")?,
             volume: Self::decimal(&raw.5, "volume")?,
-            is_closed: true,
+            is_closed: close_time_ms < now_ms,
         })
     }
 
@@ -183,6 +238,67 @@ impl BinanceSpotProvider {
                 })
             })
             .collect()
+    }
+
+    /// Recovers klines from an inclusive open-time cursor, retaining the latest chart window.
+    ///
+    /// Binance limits each REST response to 1000 rows. This method follows
+    /// successive pages until the provider returns a short or empty page. Only
+    /// the latest 1000 candles are retained because that is the chart history
+    /// window. The cursor advances from the last returned open time rather than
+    /// by a fixed timeframe duration, so monthly intervals remain correct and
+    /// periods without trades are not filled with synthetic candles.
+    async fn fetch_klines_since(
+        &self,
+        instrument: &Instrument,
+        timeframe: &Timeframe,
+        start_time_ms: i64,
+    ) -> Result<Vec<Candle>, MarketDataError> {
+        Self::validate_instrument(instrument)?;
+        let mut start_time_ms = start_time_ms;
+        let mut candles = Vec::new();
+
+        loop {
+            let raw: Vec<RawKline> = self
+                .send_with_retry(self.http.get(format!("{REST_BASE}/api/v3/klines")).query(&[
+                    ("symbol", instrument.symbol.to_ascii_uppercase()),
+                    ("interval", Self::interval(timeframe)),
+                    ("startTime", start_time_ms.to_string()),
+                    ("limit", KLINE_PAGE_LIMIT.to_string()),
+                ]))
+                .await?
+                .json()
+                .await?;
+
+            if raw.is_empty() {
+                break;
+            }
+
+            let page_len = raw.len();
+            let page: Vec<Candle> = raw
+                .into_iter()
+                .map(Self::parse_kline)
+                .collect::<Result<_, _>>()?;
+            let next_start_time = next_kline_start_time(&page, start_time_ms);
+            candles.extend(page);
+            if candles.len() > MAX_RECOVERED_CANDLES {
+                let excess = candles.len() - MAX_RECOVERED_CANDLES;
+                candles.drain(..excess);
+            }
+
+            if page_len < usize::from(KLINE_PAGE_LIMIT) {
+                break;
+            }
+
+            let Some(next_start_time) = next_start_time else {
+                return Err(MarketDataError::Payload(
+                    "Binance kline pagination did not advance".to_owned(),
+                ));
+            };
+            start_time_ms = next_start_time;
+        }
+
+        Ok(candles)
     }
 }
 
@@ -357,6 +473,7 @@ impl MarketDataProvider for BinanceSpotProvider {
         &self,
         instrument: &Instrument,
         timeframe: &Timeframe,
+        generation: u64,
         events: Sender<MarketDataEvent>,
     ) -> Result<(), MarketDataError> {
         Self::validate_instrument(instrument)?;
@@ -366,12 +483,15 @@ impl MarketDataProvider for BinanceSpotProvider {
             Self::interval(timeframe)
         );
         let mut retry = Duration::from_secs(1);
+        let mut has_connected = false;
+        let mut last_seen_open_time_ms = None;
 
         loop {
+            let mut connected_for = None;
             if events
-                .send(MarketDataEvent::ConnectionStatus {
+                .send(MarketDataEvent::ChartStatus {
                     instrument: instrument.clone(),
-                    channel: MarketDataChannel::Chart,
+                    generation,
                     status: "Connecting".to_owned(),
                 })
                 .is_err()
@@ -381,21 +501,62 @@ impl MarketDataProvider for BinanceSpotProvider {
 
             match timeout(Duration::from_secs(10), connect_async(&stream)).await {
                 Ok(Ok((mut socket, _))) => {
-                    let _ = events.send(MarketDataEvent::ConnectionStatus {
+                    let connected_at = Instant::now();
+                    let mut disconnect_reason = "stream ended".to_owned();
+                    let connection_status = if has_connected {
+                        "Live; synchronizing history".to_owned()
+                    } else {
+                        "Live".to_owned()
+                    };
+
+                    let mut history_task = if has_connected {
+                        let provider = self.clone();
+                        let history_instrument = instrument.clone();
+                        let history_timeframe = timeframe.clone();
+                        let start_time_ms = last_seen_open_time_ms;
+                        Some(tokio::spawn(async move {
+                            match start_time_ms {
+                                Some(start_time_ms) => {
+                                    provider
+                                        .fetch_klines_since(
+                                            &history_instrument,
+                                            &history_timeframe,
+                                            start_time_ms,
+                                        )
+                                        .await
+                                }
+                                None => {
+                                    provider
+                                        .fetch_klines(&history_instrument, &history_timeframe, 500)
+                                        .await
+                                }
+                            }
+                        }))
+                    } else {
+                        None
+                    };
+                    has_connected = true;
+                    let _ = events.send(MarketDataEvent::ChartStatus {
                         instrument: instrument.clone(),
-                        channel: MarketDataChannel::Chart,
-                        status: "Live".to_owned(),
+                        generation,
+                        status: connection_status,
                     });
 
-                    while let Some(message) = socket.next().await {
-                        match message {
+                    loop {
+                        tokio::select! {
+                            message = socket.next() => {
+                                let Some(message) = message else {
+                                    break;
+                                };
+                                match message {
                             Ok(Message::Text(payload)) => {
                                 let envelope: StreamEnvelope =
                                     match serde_json::from_str(payload.as_str()) {
                                         Ok(envelope) => envelope,
                                         Err(error) => {
-                                            let _ = events.send(MarketDataEvent::Error {
-                                                instrument: Some(instrument.clone()),
+                                            let _ = events.send(MarketDataEvent::ChartError {
+                                                instrument: instrument.clone(),
+                                                generation,
                                                 message: format!(
                                                     "Invalid Binance stream event: {error}"
                                                 ),
@@ -410,75 +571,129 @@ impl MarketDataProvider for BinanceSpotProvider {
                                 let candle = match Self::parse_stream_kline(raw_kline) {
                                     Ok(candle) => candle,
                                     Err(error) => {
-                                        let _ = events.send(MarketDataEvent::Error {
-                                            instrument: Some(instrument.clone()),
+                                        let _ = events.send(MarketDataEvent::ChartError {
+                                            instrument: instrument.clone(),
+                                            generation,
                                             message: error.to_string(),
                                         });
                                         continue;
                                     }
                                 };
+                                last_seen_open_time_ms = Some(
+                                    last_seen_open_time_ms.map_or(candle.open_time_ms, |last| {
+                                        last.max(candle.open_time_ms)
+                                    }),
+                                );
                                 if events
                                     .send(MarketDataEvent::Kline {
                                         instrument: instrument.clone(),
                                         timeframe: timeframe.0.clone(),
                                         candle,
                                         event_time_ms: envelope.event_time,
+                                        generation,
                                     })
                                     .is_err()
                                 {
                                     return Err(MarketDataError::ChannelClosed);
                                 }
-                                retry = Duration::from_secs(1);
                             }
                             Ok(Message::Ping(payload)) => {
-                                if socket.send(Message::Pong(payload)).await.is_err() {
+                                if let Err(error) = socket.send(Message::Pong(payload)).await {
+                                    disconnect_reason = format!("failed to answer ping: {error}");
                                     break;
                                 }
                             }
-                            Ok(Message::Close(_)) => break,
+                            Ok(Message::Close(frame)) => {
+                                disconnect_reason = frame
+                                    .map(|frame| {
+                                        format!("server closed connection: {}", frame.reason)
+                                    })
+                                    .unwrap_or_else(|| "server closed connection".to_owned());
+                                break;
+                            }
                             Err(error) => {
-                                let _ = events.send(MarketDataEvent::ConnectionStatus {
-                                    instrument: instrument.clone(),
-                                    channel: MarketDataChannel::Chart,
-                                    status: format!("Disconnected: {error}"),
-                                });
+                                disconnect_reason = error.to_string();
                                 break;
                             }
                             _ => {}
+                                }
+                            }
+                            result = history_task.as_mut().expect("history task is present while this branch is enabled"), if history_task.is_some() => {
+                                history_task = None;
+                                match result {
+                                    Ok(Ok(candles)) => {
+                                        if events.send(MarketDataEvent::History {
+                                            instrument: instrument.clone(),
+                                            timeframe: timeframe.0.clone(),
+                                            candles,
+                                            generation,
+                                        }).is_err() {
+                                            return Err(MarketDataError::ChannelClosed);
+                                        }
+                                        let _ = events.send(MarketDataEvent::ChartStatus {
+                                            instrument: instrument.clone(),
+                                            generation,
+                                            status: "Live".to_owned(),
+                                        });
+                                    }
+                                    Ok(Err(error)) => {
+                                        let _ = events.send(MarketDataEvent::ChartStatus {
+                                            instrument: instrument.clone(),
+                                            generation,
+                                            status: format!("Live; history synchronization failed: {error}"),
+                                        });
+                                    }
+                                    Err(error) => {
+                                        let _ = events.send(MarketDataEvent::ChartStatus {
+                                            instrument: instrument.clone(),
+                                            generation,
+                                            status: format!("Live; history synchronization task failed: {error}"),
+                                        });
+                                    }
+                                }
+                            }
                         }
                     }
+                    if let Some(history_task) = history_task {
+                        history_task.abort();
+                    }
+                    connected_for = Some(connected_at.elapsed());
+                    let _ = events.send(MarketDataEvent::ChartStatus {
+                        instrument: instrument.clone(),
+                        generation,
+                        status: format!("Disconnected: {disconnect_reason}"),
+                    });
                 }
                 Ok(Err(error)) => {
-                    let _ = events.send(MarketDataEvent::ConnectionStatus {
+                    let _ = events.send(MarketDataEvent::ChartStatus {
                         instrument: instrument.clone(),
-                        channel: MarketDataChannel::Chart,
+                        generation,
                         status: format!("Disconnected: {error}"),
                     });
                 }
                 Err(_) => {
-                    let _ = events.send(MarketDataEvent::ConnectionStatus {
+                    let _ = events.send(MarketDataEvent::ChartStatus {
                         instrument: instrument.clone(),
-                        channel: MarketDataChannel::Chart,
+                        generation,
                         status: "Disconnected: connection timeout".to_owned(),
                     });
                 }
             }
 
             if events
-                .send(MarketDataEvent::ConnectionStatus {
+                .send(MarketDataEvent::ChartStatus {
                     instrument: instrument.clone(),
-                    channel: MarketDataChannel::Chart,
+                    generation,
                     status: "Reconnecting".to_owned(),
                 })
                 .is_err()
             {
                 return Err(MarketDataError::ChannelClosed);
             }
+            retry = next_reconnect_delay(retry, connected_for);
             sleep(retry).await;
-            retry = (retry * 2).min(Duration::from_secs(30));
         }
     }
-
     async fn subscribe_quotes(
         &self,
         instruments: &[Instrument],
@@ -526,6 +741,7 @@ impl MarketDataProvider for BinanceSpotProvider {
         let mut retry = Duration::from_secs(1);
 
         loop {
+            let mut connected_for = None;
             for instrument in instruments {
                 if events
                     .send(MarketDataEvent::ConnectionStatus {
@@ -541,6 +757,8 @@ impl MarketDataProvider for BinanceSpotProvider {
 
             match timeout(Duration::from_secs(10), connect_async(&stream_url)).await {
                 Ok(Ok((mut socket, _))) => {
+                    let connected_at = Instant::now();
+                    let mut disconnect_reason = "stream ended".to_owned();
                     for instrument in instruments {
                         let _ = events.send(MarketDataEvent::ConnectionStatus {
                             instrument: instrument.clone(),
@@ -606,26 +824,35 @@ impl MarketDataProvider for BinanceSpotProvider {
                                 if events.send(MarketDataEvent::Quote(quote)).is_err() {
                                     return Err(MarketDataError::ChannelClosed);
                                 }
-                                retry = Duration::from_secs(1);
                             }
                             Ok(Message::Ping(payload)) => {
-                                if socket.send(Message::Pong(payload)).await.is_err() {
+                                if let Err(error) = socket.send(Message::Pong(payload)).await {
+                                    disconnect_reason = format!("failed to answer ping: {error}");
                                     break;
                                 }
                             }
-                            Ok(Message::Close(_)) => break,
+                            Ok(Message::Close(frame)) => {
+                                disconnect_reason = frame
+                                    .map(|frame| {
+                                        format!("server closed connection: {}", frame.reason)
+                                    })
+                                    .unwrap_or_else(|| "server closed connection".to_owned());
+                                break;
+                            }
                             Err(error) => {
-                                for instrument in instruments {
-                                    let _ = events.send(MarketDataEvent::ConnectionStatus {
-                                        instrument: instrument.clone(),
-                                        channel: MarketDataChannel::Watchlist,
-                                        status: format!("Disconnected quotes: {error}"),
-                                    });
-                                }
+                                disconnect_reason = error.to_string();
                                 break;
                             }
                             _ => {}
                         }
+                    }
+                    connected_for = Some(connected_at.elapsed());
+                    for instrument in instruments {
+                        let _ = events.send(MarketDataEvent::ConnectionStatus {
+                            instrument: instrument.clone(),
+                            channel: MarketDataChannel::Watchlist,
+                            status: format!("Disconnected quotes: {disconnect_reason}"),
+                        });
                     }
                 }
                 Ok(Err(error)) => {
@@ -660,15 +887,58 @@ impl MarketDataProvider for BinanceSpotProvider {
                     return Err(MarketDataError::ChannelClosed);
                 }
             }
+            retry = next_reconnect_delay(retry, connected_for);
             sleep(retry).await;
-            retry = (retry * 2).min(Duration::from_secs(30));
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BinanceSpotProvider, RawKline, StreamEnvelope, Timeframe};
+    use super::{
+        BinanceSpotProvider, RawKline, STABLE_CONNECTION_DURATION, StreamEnvelope, Timeframe,
+        next_kline_start_time, next_reconnect_delay,
+    };
+    use std::time::Duration;
+
+    #[test]
+    fn pagination_cursor_advances_past_last_open_time_without_interval_assumptions() {
+        let candle = |open_time_ms| super::Candle {
+            open_time_ms,
+            close_time_ms: open_time_ms,
+            open: "1".parse().unwrap(),
+            high: "1".parse().unwrap(),
+            low: "1".parse().unwrap(),
+            close: "1".parse().unwrap(),
+            volume: "1".parse().unwrap(),
+            is_closed: true,
+        };
+
+        assert_eq!(next_kline_start_time(&[candle(1_000)], 0), Some(1_001));
+        assert_eq!(next_kline_start_time(&[candle(1_000)], 1_000), Some(1_001));
+        assert_eq!(next_kline_start_time(&[], 1_000), None);
+        assert_eq!(next_kline_start_time(&[candle(i64::MAX)], 1_000), None);
+    }
+
+    #[test]
+    fn reconnect_backoff_grows_after_short_connections() {
+        assert_eq!(
+            next_reconnect_delay(Duration::from_secs(1), Some(Duration::from_secs(5))),
+            Duration::from_secs(2)
+        );
+        assert_eq!(
+            next_reconnect_delay(Duration::from_secs(20), None),
+            Duration::from_secs(30)
+        );
+    }
+
+    #[test]
+    fn reconnect_backoff_resets_after_stable_connection() {
+        assert_eq!(
+            next_reconnect_delay(Duration::from_secs(30), Some(STABLE_CONNECTION_DURATION)),
+            Duration::from_secs(1)
+        );
+    }
 
     #[test]
     fn parses_rest_kline_with_decimal_precision() {
@@ -691,6 +961,37 @@ mod tests {
         assert_eq!(candle.open.to_string(), "100.12000000");
         assert_eq!(candle.close.to_string(), "103.25000000");
         assert!(candle.is_closed);
+    }
+
+    #[test]
+    fn rest_kline_closure_respects_inclusive_close_timestamp() {
+        let raw = |close_time_ms| {
+            (
+                1_700_000_000_000,
+                "100.0".to_owned(),
+                "101.0".to_owned(),
+                "99.0".to_owned(),
+                "100.5".to_owned(),
+                "12.5".to_owned(),
+                close_time_ms,
+                "0".to_owned(),
+                0,
+                "0".to_owned(),
+                "0".to_owned(),
+                "0".to_owned(),
+            )
+        };
+
+        let at_close = BinanceSpotProvider::parse_kline_at(raw(5_000), 5_000)
+            .expect("valid kline at close boundary");
+        let after_close = BinanceSpotProvider::parse_kline_at(raw(5_000), 5_001)
+            .expect("valid kline after close boundary");
+        let before_close = BinanceSpotProvider::parse_kline_at(raw(5_000), 4_999)
+            .expect("valid kline before close boundary");
+
+        assert!(!at_close.is_closed, "close time is inclusive");
+        assert!(!before_close.is_closed);
+        assert!(after_close.is_closed);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 mod app;
+mod chart_view;
 
 use app::RViewApp;
 use cpui::Options;
