@@ -2,7 +2,7 @@
 
 ## Estado
 
-La aplicación se mantiene inicialmente en un único paquete Rust. No se crea un workspace hasta que exista una frontera real de compilación, distribución, reutilización o aislamiento.
+La aplicación principal conserva su paquete Rust y comparte un Cargo workspace con crates independientes cuando existe una frontera real de reutilización, compilación o aislamiento. El motor gráfico vive en crates/rview-charts y no depende de la UI ni de proveedores.
 
 ## Dirección de dependencias prevista
 

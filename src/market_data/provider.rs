@@ -36,6 +36,7 @@ pub trait MarketDataProvider: Send + Sync {
         &self,
         instrument: &Instrument,
         timeframe: &Timeframe,
+        generation: u64,
         events: Sender<super::client::MarketDataEvent>,
     ) -> Result<(), MarketDataError>;
 
