@@ -19,7 +19,7 @@ path = "src/lib.rs"
 [dependencies]
 async-trait = "0.1.95"
 cpui = "0.4.3"
-rview-charts = { path = "crates/rview-charts" }
+rview-charts = { path = "crates/rview-charts", version = "0.1.0" }
 futures-util = { version = "0.3.34", features = ["sink"] }
 reqwest = { version = "0.13.6", default-features = false, features = ["json", "query", "rustls"] }
 rust_decimal = { version = "1.43.0", features = ["serde"] }
